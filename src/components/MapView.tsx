@@ -1616,7 +1616,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       <MapImages layers={layers} byName={byName} />
       <MapOffScreen on={offScreen} />
       <MapOpening onStyled={covered ? mapStands : bornStyle ? standsInView : undefined} stands={mapReady} onDrawn={() => onDrawn?.()} loaded={mapLoaded} onWhole={whole} />
-      <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} bornStyle={bornStyle} />
+      <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} einsatzAt={showOrigin ? initialCenter : null} bornStyle={bornStyle} />
       {hydrantEdge && mapReady && <HydrantEdge layers={layers} isVisible={isVisible} />}
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen

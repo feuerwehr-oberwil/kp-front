@@ -311,12 +311,9 @@ interface RasterPaint {
 /**
  * The map's raster paint, re-expressed for plain `<img>` tiles.
  *
- * ⚠️ THIS is why the loupe was a black disc on the night map. The dark basemap (Carto Dark
- * Matter, or a station's own night raster) renders buildings near-black on black; the map lifts
- * them into a legible charcoal with `raster-brightness-min: 0.34`, and MapLayers has a whole
- * comment explaining that this is the lever. The loupe paints the very same tiles as `<img>`
- * elements — with none of that — so it showed the tiles as they really are: black on black,
- * under a magnifier, at the one moment the operator is trying to find a house corner.
+ * ⚠️ The dark basemap's own tiles are near-black; the map paints them into a dark that still shows
+ * roofs and roads (baseRasters · DARK_BASE_PAINT). The loupe draws the very same tiles as `<img>`
+ * elements, so it needs that paint too, or it shows another map than the one under it.
  *
  * `brightness-min` lifts the BLACK FLOOR, which no CSS `filter` does: `brightness()` multiplies.
  * The map that does it is `out = min + (1 − min)·in`, and that is exactly a `screen` blend

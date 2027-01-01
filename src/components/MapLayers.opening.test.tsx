@@ -35,7 +35,7 @@ vi.mock('react-map-gl/maplibre', () => ({
 }))
 
 import { MapLayers } from './MapLayers'
-import { firstMapStyle } from '../lib/baseRasters'
+import { baseRasters, firstMapStyle } from '../lib/baseRasters'
 
 const base = (over: Partial<LayerDef>): LayerDef => ({ id: 'base-x', group: 'Basiskarte', label: 'Karte', icon: 'map', base: true, visible: true, tiles: ['https://tiles.test/{z}/{x}/{y}.png'], ...over })
 const OVERLAY: LayerDef = { id: 'wms', group: 'Leitungen', label: 'Kataster', icon: 'layers', visible: true, tiles: ['https://tiles.test/o/{z}/{x}/{y}.png'] }
@@ -116,3 +116,27 @@ describe('the style a covered map is born with', () => {
     expect(firstMapStyle([base({})], { ...look(), isVisible: () => false }).layers).toEqual([])
   })
 })
+
+describe('the night Karte', () => {
+  const carto = base({ id: 'base-carto', labels: true, nightTiles: ['https://tiles.test/n/{z}/{x}/{y}.png'] })
+  const shown = (id: string) => (drawn.layers.get(id)?.layout as { visibility?: string } | undefined)?.visibility
+  it('draws the dark roofs and their edge, and none by day', () => {
+    show([carto])
+    expect(shown('l-base-carto-labels-roof-edge')).toBe('none')
+    cleanup(); goNight(); show([carto])
+    expect(shown('l-base-carto-labels-roof-edge')).toBe('visible')
+  })
+  it('a base that is dark of its own is dimmed at night only', () => {
+    const dimmed = (night: boolean) => 'raster-brightness-max' in baseRasters(base({ dark: true }), true, { online: true, night })[0].paint
+    expect([dimmed(false), dimmed(true)]).toEqual([false, true])
+  })
+  it('the dark raster keeps the order of its tones, all of them dark', () => {
+    goNight(); show([carto])
+    const p = drawn.layers.get('l-base-carto-night')?.paint as Record<string, number>
+    const tone = (v: number) => 255 * (p['raster-brightness-min'] + (v / 255) * (p['raster-brightness-max'] - p['raster-brightness-min']))
+    const [ground, roof, road] = [14, 57, 71].map(tone)
+    expect(ground).toBeLessThan(roof); expect(roof).toBeLessThan(road)
+    expect(road).toBeLessThan(60)
+  })
+})
+

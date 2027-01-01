@@ -9,16 +9,11 @@ import { vectorBaseStyle } from './swissMap'
 // tactical overlays/symbols keep their real colours. Each basemap stays itself (no swap), just
 // darker; satellite imagery is left untouched.
 const NIGHT_BASE_PAINT = { 'raster-brightness-max': 0.6, 'raster-saturation': -0.1, 'raster-contrast': 0.1 } as const
-// A true-dark raster (Carto Dark Matter, or the night swap) renders buildings near-black on black:
-// measured off a z17 tile (20.09.2026) the whole picture lives in 0–33 of 255 – buildings 0,
-// ground 8, roads 25. MapLibre's shader is `mix(min, max, (v − .5) · f + .5)` with
-// f = 1 / (1 − contrast), so the separation between two dark tones is scaled by f · (max − min).
-// `raster-brightness-min` ALONE lifts the floor but squeezes that span (0.34 → ×0.63: everything
-// landed in 91–112, one flat grey). The pair does both: a high min sets the floor, a high
-// positive contrast stretches the dark end back out underneath it (×1.47 here: 36–84, the floor
-// DARKER than before and the roads further from it). Floor = .5 + .5·min − .5·f·(1 − min); keep
-// it near 0.14 when retuning, and the labels (≥ ~0.55 in the source) clip to white.
-const DARK_BASE_PAINT = { 'raster-brightness-min': 0.75, 'raster-contrast': 0.83 } as const
+// A true-dark raster (Carto Dark Matter) at night: dark roofs on a near-black ground, far less light
+// for eyes that come out of the dark. Its own tones in a z17 tile, of 255: ground 14, roofs 57, roads
+// 65–88. MapLibre's shader is `mix(min, max, v)`, so this pair makes them about 20, 42 and 47–58:
+// the same order, no tone lost. Roofs with a thin edge are drawn on top (MapLayers · ROOF).
+const DARK_BASE_PAINT = { 'raster-brightness-min': 0.05, 'raster-brightness-max': 0.566 } as const
 
 /** A tile stands at once. ⚠️ MapLibre (6.14) fades the tiles of a raster that comes with the style, and of
  *  one whose fade was SET later – a `<Layer>` that only adds itself never fades. With a fade it
@@ -71,7 +66,7 @@ export function baseRasters(b: LayerDef, shown: boolean, { online, night }: Omit
     const selected = shown && offline === !online
     const maxzoom = offline ? Math.min(b.maxzoom ?? OFFLINE_RASTER_MAX_ZOOM, OFFLINE_RASTER_MAX_ZOOM) : b.maxzoom
     return [
-      { id, tiles: b.tiles, maxzoom, shown: selected && !(night && hasNight), paint: { ...paint, ...(dim ? NIGHT_BASE_PAINT : {}), ...(b.dark ? DARK_BASE_PAINT : {}) } },
+      { id, tiles: b.tiles, maxzoom, shown: selected && !(night && hasNight), paint: { ...paint, ...(dim ? NIGHT_BASE_PAINT : {}), ...(night && b.dark ? DARK_BASE_PAINT : {}) } },
       ...(hasNight ? [{ id: `${id}-night`, tiles: b.nightTiles, maxzoom, shown: selected && night, paint: { ...paint, ...DARK_BASE_PAINT } }] : []),
     ]
   })

@@ -15,11 +15,11 @@ describe('basemap labels', () => {
     expect(roads!.layout!['text-font']).toEqual(['NotoSans-Regular'])
   })
 
-  it('keeps CARTO\'s colours by day and paints every name light at night', () => {
+  it('keeps CARTO\'s colours by day and paints the names grey at night, the house numbers a step back', () => {
     const day = labelLayers('s', 'l', false)
     const night = labelLayers('s', 'l', true)
     expect(day.find((l) => l.id === 'l-roadname_minor')!.paint!['text-color']).toBe('#87919e')
-    expect(night.every((l) => l.paint!['text-color'] === '#e4e4e4')).toBe(true)
+    expect(night.map((l) => l.paint!['text-color'])).toEqual(night.map((l) => (l.id === 'l-housenumber' ? '#98a2ac' : '#b6bfc8')))
   })
 
   it('never asks for an icon – there is no sprite', () => {
