@@ -1489,28 +1489,41 @@
   }
 }
 
+/* ── ONE tool row while a line or an area is drawn ── its options (Linie · Freihand · Punkte · Info ·
+   Abbrechen) take the tool bar's place instead of a third bar above it, upright and sideways, on the
+   Karte and on a plan (Whiteboard · .wb-drawing). «Abbrechen», or the finished line handing over to
+   Auswahl (useMapDrawing · one-shot), brings the tool bar back. */
+@media (--phone) {
+  .app.phone-tools:is(.maptool-line, .maptool-area) .tool-rail, .phone-tools .wb-drawing .wb-tools { display: none; }
+  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock {
+    bottom: var(--tools-bottom); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
+    transform: none; width: auto; max-width: none; justify-content: space-between; }
+  /* six tiles («Fertig» too) stand side by side from 360px: a tile gives up its air before its word,
+     and a longer row (a Gebäude's «Wand», another language) scrolls, its ✕ sticky at the end */
+  :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock { gap: 2px; }
+  :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock-gap { display: none; }
+  :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock.wb-dock-worded
+    :is(.wb-dock-x, .wb-dock-tog, .wb-dock-go, .wb-dock-ibtn-worded, .wb-dock-name) { min-width: var(--tap); margin: 0; padding: 0 2px; }
+  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock > :not(.wb-dock-gap),
+  .app.phone-tools .wb-drawing .wb-dock > :not(.wb-dock-gap) { flex: 1 0 auto; }
+  /* «Fertig» joins the row once there is something to keep, beside «Abbrechen» at its end */
+  :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock-go:disabled { display: none; }
+  :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock .wb-dock-go { order: 1; }
+  :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock .wb-dock-x { order: 2; }
+  /* …and what floats over the bars counts two of them, not three */
+  :root:has(.app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock) {
+    --float-base: calc(var(--rail-h) * 2 + 8px + var(--float-gap)); }
+}
+
 /* ── A PHONE HELD SIDEWAYS (owner's mock picks kpf-01 A and kpf-02 A, 13.12.2026) ── on 844×390
    the head, the nav bar, the tool bar and a tool's dock left the map and the Rapport a strip. */
 @media (--phone-landscape) {
   /* «Eintrag» stands in the head bar, as on the tablet – the FAB is not drawn here
      (IncidentWorkspace · phoneLandscape), so the floating row above the bars stays free */
   .tb-act-add { display: flex; }
-  /* drawing a line or an area: its options (Linie · Freihand · Punkte · Info · Abbrechen) take the
-     tool bar's place instead of a third bar above it. «Abbrechen», or the finished line handing
-     over to Auswahl (useMapDrawing · one-shot), brings the tool bar back. The Karte and a plan
-     (Whiteboard · .wb-drawing). */
-  .app.phone-tools:is(.maptool-line, .maptool-area) .tool-rail, .phone-tools .wb-drawing .wb-tools { display: none; }
-  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock {
-    bottom: var(--tools-bottom); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
-    transform: none; width: auto; max-width: none; justify-content: space-between; }
-  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock > :not(.wb-dock-gap),
-  .app.phone-tools .wb-drawing .wb-dock > :not(.wb-dock-gap) { flex: 1 1 0; }
   /* the Rapport's head scrolls with the form (ReportPreflight · `head`): as the scroller's first
      child it stands where it stood, edge to edge over the body's own inset, 16px above the form */
   .report-preflight-body > .rp-head { margin: -16px calc(-1 * var(--content-pad-x)) 16px; }
-  /* …and what floats over the bars counts two of them, not three */
-  :root:has(.app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock) {
-    --float-base: calc(var(--rail-h) * 2 + 8px + var(--float-gap)); }
   /* over a PLAN the head is ONE line (owner's mock pick, 22.12.2026): the street beside the clock, a
      glyph beside its word, no air above and below. The buttons keep their --tap height, the bar's
      own; only their fill is 3px shorter at the top and the foot. The sheet gets the height
