@@ -23,10 +23,10 @@ const api = (): ViewsApi => ({
 })
 
 const openMenu = (onOpenChange: (o: boolean) => void, onToggleCoords: () => void) => {
-  const { rerender } = render(<MapViewsButton api={api()} readOnly={false} variant="util"
+  const { rerender } = render(<MapViewsButton api={api()} readOnly={false}
     btnClassName="tu" open={false} onOpenChange={onOpenChange} glyphClassName="g"
     coordsOn={false} onToggleCoords={onToggleCoords} />)
-  rerender(<MapViewsButton api={api()} readOnly={false} variant="util"
+  rerender(<MapViewsButton api={api()} readOnly={false}
     btnClassName="tu" open onOpenChange={onOpenChange} glyphClassName="g"
     coordsOn={false} onToggleCoords={onToggleCoords} />)
 }
@@ -66,7 +66,7 @@ describe('the views dock · a stored view without a camera', () => {
     const broken = [null, [7.5, 95], [7.5, 47.5, 0, 0]].map((center, i) => ({ id: `b${i}`, name: `Kaputt ${i}`, center, zoom: 16, bearing: 0 }))
     const noZoom = { id: 'b3', name: 'Kaputt 3', center: [7.5, 47.5], bearing: 0 }
     const list = [good, ...broken, noZoom] as unknown as ViewsApi['list']
-    render(<MapViewsButton api={{ ...api(), list }} readOnly={false} variant="util"
+    render(<MapViewsButton api={{ ...api(), list }} readOnly={false}
       btnClassName="tu" open onOpenChange={() => {}} glyphClassName="g" />)
     expect(screen.getByText('Übersicht')).toBeTruthy()
     expect(screen.queryByText(/Kaputt/)).toBeNull()
@@ -80,7 +80,7 @@ describe('the views dock · renaming', () => {
 
   it('writes the typed name when the dock closes around the field', () => {
     const a = { ...api(), list: [{ id: 'v1', name: 'Übersicht', center: [7.5, 47.5] as [number, number], zoom: 16, bearing: 0 }] }
-    const dock = (open: boolean) => <MapViewsButton api={a} readOnly={false} variant="util"
+    const dock = (open: boolean) => <MapViewsButton api={a} readOnly={false}
       btnClassName="tu" open={open} onOpenChange={() => {}} glyphClassName="g" />
     const { rerender } = render(dock(true))
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.mapViews.rename }))
@@ -99,7 +99,7 @@ describe('the compass needle · live bearing', () => {
 
   const needle = () => document.querySelector<HTMLElement>('.g')!
   // the settled bearing is the host's camera as of the last move end (ViewsApi.camera)
-  const renderCompass = (bearing: number) => render(<MapViewsButton api={{ ...api(), camera: liveValue({ bearing, center: [7.5, 47.5], zoom: 16 }) }} readOnly={false} variant="util"
+  const renderCompass = (bearing: number) => render(<MapViewsButton api={{ ...api(), camera: liveValue({ bearing, center: [7.5, 47.5], zoom: 16 }) }} readOnly={false}
     btnClassName="tu" open={false} onOpenChange={vi.fn()} glyphClassName="g" />)
 
   it('shows the settled bearing while no Karte reports a live one', () => {
@@ -148,7 +148,7 @@ describe('the views dock · Escape', () => {
 describe('the views dock · Nach Norden', () => {
   beforeEach(() => pinViewport(false))
   const openAt = (bearing: number) => render(<MapViewsButton api={{ ...api(), camera: liveValue({ bearing, center: [7.5, 47.5], zoom: 16 }) }}
-    readOnly={false} variant="util" btnClassName="tu" open onOpenChange={() => {}} glyphClassName="g" />)
+    readOnly={false} btnClassName="tu" open onOpenChange={() => {}} glyphClassName="g" />)
   const north = () => screen.queryByRole('button', { name: appConfig.copy.mapViews.north })
 
   it.each([0, 0.3, -0.3, 360])('is gone at %s°', (b) => { openAt(b); expect(north()).toBeNull() })

@@ -124,8 +124,10 @@ const PANEL_KEYS: Record<string, PanelCmd> = Object.fromEntries(
   Object.entries(PANEL_KEY).map(([p, k]) => [k.toLowerCase(), p]),
 ) as Record<string, PanelCmd>
 // (no `r: 'north'` anymore — see the header: the compass is the north control, R is the Rapport)
+/** «Mein Standort» – printed on the Karte home's tile (karte/KarteViewButtons) */
+export const LOCATE_KEY = 'G'
 const VIEW_KEYS: Record<string, ViewCmd> = {
-  g: 'locate', x: 'coord',
+  [LOCATE_KEY.toLowerCase()]: 'locate', x: 'coord',
 }
 
 /**

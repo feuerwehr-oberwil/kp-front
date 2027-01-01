@@ -78,7 +78,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Strumenti' },
           { kind: 'list', items: [
-            '**Posa punto** – un punto con indirizzo e coordinate (LV95 + WGS84) da copiare. Anche una pressione lunga sulla carta libera ne posa uno.',
+            '**Punto** – pressione lunga sulla carta, anche su un edificio (con il mouse: clic destro): un punto con indirizzo e coordinate (LV95 + WGS84) da copiare.',
+            '**La mia posizione** – va alla tua posizione; toccando di nuovo si vede tutta la zona. Se la carta è ruotata, accanto c’è una **bussola**: un tocco riporta il nord in alto.',
             '**Misura** – distanza o superficie.',
             '**Merci pericolose** – inserire il numero ONU: le indicazioni ADR/ERG e le distanze come cerchi attorno al punto scelto.',
             '**Livelli** – condotte, idranti, radar meteo e i dati della stazione; un’impostazione propria, indipendente da ogni intervento.',
@@ -197,8 +198,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'sub', text: 'Mappa & oggetti (senza intervento)' },
           { kind: 'list', items: [
             'Gli stessi tasti dove esiste la stessa cosa: [[K]] Mappa · [[C]] Checklist · i numeri i moduli dell’oggetto scelto · [[D]] Misura · [[B]] Livelli · [[G]] La mia posizione · [[0]] Adatta · [[+]] / [[−]] Zoom · [[⌘]] [[,]] Impostazioni · [[?]] questo aiuto.',
-            'In più, ciò che esiste solo qui: [[P]] Posa punto · [[U]] Merci pericolose (U come numero ONU) · [[/]] o [[⌘]] [[K]] la ricerca.',
-            '[[Esc]] torna passo per passo alla carta: ricerca → Viste → strumento → piano aperto → selezione.',
+            'In più, ciò che esiste solo qui: [[U]] Merci pericolose (U come numero ONU) · [[/]] o [[⌘]] [[K]] la ricerca.',
+            '[[Esc]] torna passo per passo alla carta: ricerca → strumento → piano aperto → selezione.',
           ] },
         ],
       },

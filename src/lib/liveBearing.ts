@@ -56,3 +56,8 @@ export function useMapBearing(camera: LiveValue<MapCamera>): number {
   const settled = useSyncExternalStore(camera.subscribe, () => camera.get().bearing, () => camera.get().bearing)
   return useLiveBearing(settled)
 }
+
+/** Is the map turned away from north? «Nach Norden» and the Karte home's compass only
+ *  stand then: on a north-up map they do nothing. Half a degree, not zero: a
+ *  keyboard turn back or a flyTo lands near 0, not exactly on it. */
+export const isTurned = (bearing: number) => Math.abs(((bearing + 540) % 360) - 180) >= 0.5

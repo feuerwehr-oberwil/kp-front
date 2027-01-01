@@ -5,7 +5,7 @@
 //   · `useKarteCamera`: frames a selected place beside the tablet's panel / above the phone's
 //     sheet, and gives the camera back when the selection closes;
 //   · `useFrameOnReturn`: back on the map from a plan, the object stands in the free map again;
-//   · `useCompassViews`: the compass menu — no saved views here (they are an Einsatz's).
+//   · `useKarteViews`: where the map goes by itself — to me, the whole area, north.
 
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
@@ -16,15 +16,16 @@ import type { Sel } from '../../lib/karte/selection'
 import type { StationObject } from '../../lib/api/stationReference'
 import type { LngLat, MapCamera } from '../../types'
 import type { LiveValue } from '../../lib/liveValue'
-import type { ViewsApi } from '../MapViewsMenu'
 import { toast } from '../../lib/ui'
-import { ownPosition } from '../../lib/ownPosition'
+import { mapIsOnMe, ownPosition } from '../../lib/ownPosition'
 import { locateFailedText } from '../../lib/permissionPath'
 
 /** how much of a phone's height the object sheet may cover (Ebenen's cap, 15-mobile · .layers-card):
  *  a place framed for it stands in the strip above */
 const SHEET_SHARE = 0.72
-const NOOP = () => {}
+/** how long «Mein Standort» takes its second tap for «the whole area»: after that the dot may be
+ *  where I stood, and the tap asks again */
+const ON_ME_MS = 30_000
 /** a rail's published width (lib/useRail: `--rail-w`, `--vrail-w` on <html>), its token's 60px when none is */
 const railPx = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 60
 /** The camera padding that frames a place beside the panel: on a phone the strip above the sheet
@@ -101,33 +102,54 @@ export function useFrameOnReturn(mapRef: RefObject<MapRef | null>, p: { openDoc:
   }, [openDoc])
 }
 
-/** The compass menu's handlers: north up, the whole village, where I stand. `camera` is the same
- *  view as a store, for the open menu (MapViewsMenu · ViewsApi.camera). */
-export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: readonly StationObject[], view: MapCamera, camera: LiveValue<MapCamera>, holdHint: string): ViewsApi {
+/** Where the Karte goes by itself (./KarteViewButtons, the keys G and 0) */
+export interface KarteViews {
+  camera: LiveValue<MapCamera>
+  /** one GPS fix, then zoom (≥ 17) onto it; tapped again there: the whole area */
+  onLocate: () => void
+  /** all the station's objects in view */
+  onFit: () => void
+  onResetNorth: () => void
+}
+export function useKarteViews(mapRef: RefObject<MapRef | null>, objects: readonly StationObject[], view: MapCamera, camera: LiveValue<MapCamera>): KarteViews {
+  /** the newest wish: a fix that comes after another tap or a fit moves nothing */
+  const wish = useRef(0)
   const fitAll = () => {
+    wish.current++
     const pts = objects.map(coordOf).filter((c): c is LngLat => !!c)
     if (pts.length < 2) { mapRef.current?.easeTo({ center: deploymentDefaultCenter() ?? view.center, zoom: 15, duration: CAMERA_MS }); return }
     const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1])
     mapRef.current?.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 64, duration: CAMERA_MS })
   }
-  /** one GPS fix, then zoom (≥ 17) onto it; `orElse` when there is no position (null: no GPS at all) */
-  const locate = (orElse: (err: GeolocationPositionError | null) => void) => {
-    if (!navigator.geolocation) { orElse(null); return }
-    navigator.geolocation.getCurrentPosition((p) => {
-      const me: LngLat = [p.coords.longitude, p.coords.latitude]
-      ownPosition.set(me)
-      // a closed selection may have left its padding: the dot belongs in the middle of the screen
-      mapRef.current?.easeTo({ center: me, zoom: Math.max(view.zoom, 17), padding: { top: 0, bottom: 0, left: 0, right: 0 } })
-    }, orElse, { enableHighAccuracy: true, timeout: 10_000 })
-  }
+  const shownAt = useRef(-Infinity)
   return {
-    list: [], camera, onGo: NOOP, onSave: NOOP, onRename: NOOP, onDelete: NOOP,
+    camera,
     onResetNorth: () => mapRef.current?.easeTo({ bearing: 0 }),
     onFit: fitAll,
-    // «Mein Standort» never does nothing: blocked names where to allow it (lib/permissionPath)
-    onLocate: () => locate((err) => toast(locateFailedText(err), { icon: 'locate', tone: 'fail' })),
-    // holding the compass goes to where I stand – more often wanted than the whole village (owner,
-    // Karte Haus round 2); no position (denied, timed out, no GPS) fits the village as before
-    hold: { run: () => locate(fitAll), hint: holdHint },
+    onLocate: () => {
+      const me = ownPosition.get()
+      if (performance.now() - shownAt.current < ON_ME_MS && mapIsOnMe(me, camera.get())) {
+        shownAt.current = -Infinity // the area's middle may be the dot too: the next tap is «to me»
+        fitAll()
+        return
+      }
+      const mine = ++wish.current
+      const failed = (err: GeolocationPositionError | null) => {
+        if (mine !== wish.current) return
+        // never nothing: blocked names where to allow it (lib/permissionPath)
+        toast(locateFailedText(err), { icon: 'locate', tone: 'fail' })
+        // a device that never says where it is still gets the whole area; a slow fix may come yet
+        if (!err || err.code === 1) fitAll()
+      }
+      if (!navigator.geolocation) { failed(null); return }
+      navigator.geolocation.getCurrentPosition((p) => {
+        if (mine !== wish.current) return
+        const at: LngLat = [p.coords.longitude, p.coords.latitude]
+        ownPosition.set(at)
+        shownAt.current = performance.now()
+        // a closed selection may have left its padding: the dot belongs in the middle of the screen
+        mapRef.current?.easeTo({ center: at, zoom: Math.max(view.zoom, 17), padding: { top: 0, bottom: 0, left: 0, right: 0 } })
+      }, failed, { enableHighAccuracy: true, timeout: 10_000 })
+    },
   }
 }

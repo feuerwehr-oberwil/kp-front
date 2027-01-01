@@ -346,10 +346,10 @@ describe('the shortcut letters', () => {
     expect(letters()[0]).toBe('W') // the tile wears Mehrfach, and Mehrfach is W
   })
 
-  // the Karte & Objekte viewer binds its own keys (lib/karte/hotkeys): Pin P · Messen D · Gefahrgut U
+  // the Karte & Objekte viewer binds its own keys (lib/karte/hotkeys): Messen D · Gefahrgut U
   it('wear the surface\'s own table when it hands one in', () => {
-    rail({ tools: [{ id: 'pin', icon: 'pin', label: 'Punkt' }, { id: 'measure', icon: 'measure', label: 'Messen' }, { id: 'erg', icon: 'warn', label: 'Gefahrgut' }], toolKey: karteToolKey })
-    expect(letters()).toEqual(['P', 'D', 'U'])
+    rail({ tools: [{ id: 'measure', icon: 'measure', label: 'Messen' }, { id: 'erg', icon: 'warn', label: 'Gefahrgut' }], toolKey: karteToolKey })
+    expect(letters()).toEqual(['D', 'U'])
   })
 
   it('are not rendered on the phone\'s folded bar', () => {

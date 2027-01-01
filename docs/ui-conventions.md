@@ -644,7 +644,7 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     above its top edge (`lib/toastLane` · `useToastLane` → `.toaster[data-lane]`); only a sheet
     that leaves no room for a pill above it sends the lane to the top of the screen, never over
     the sheet's head. A PLACEMENT MODE (any armed map or plan tool, Messen, the Passung, the
-    Karte's Punkt setzen / Gefahrgut) calls `usePlacementLane(active)` (lib/toastLane → `<html
+    Karte's Messen / Gefahrgut) calls `usePlacementLane(active)` (lib/toastLane → `<html
     data-placing>`), which bounds the strip so the lane under it stays near the head; a new mode
     calls the hook, it never adds a selector to a list. While an armed tool's column stands beside
     the tool rail (tablet, laptop – it stands level with the rail's top, in the lane's band), the
@@ -978,7 +978,7 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     cards, a message keeps `.ml-x`. The ✕ ENDS every dock – the phone's bar and, since T2 (owner
     pick 15, 17.11.2026), the tablet's column too, sticky at its foot (it stood at the column's head
     until then): the armed tool's name leads, the way out closes. A symbol's dock is [Unfall ·
-    Mehrere · Abbrechen] – the same controls a Form's dock carries. Every armed state has a visible ✕ and its name tile – the Karte's «Punkt setzen» too. Text editors' in-place ✓ (a Notiz, a box label) commit
+    Mehrere · Abbrechen] – the same controls a Form's dock carries. Every armed state has a visible ✕ and its name tile. Text editors' in-place ✓ (a Notiz, a box label) commit
     typed text and keep their ✓.
   - *Cancel (28.09.2026, owner pick A):* «Abbrechen» in a footer is a FRAMED `.ip-btn` 14/700 at
     its word's width, never a ghost word; the primary takes the rest of the row, same height (on a
@@ -1118,7 +1118,7 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     OPEN is `--sel-wash` + `--blue-strong` glyph (the «open/armed» look). Never the choice fill,
     never the ink pill, never `--accent`. **Every control that opens a panel or menu wears that
     same OPEN look and says `aria-expanded`** (duck sweep ELEM.6, 17.11.2026): Ebenen on the rail,
-    the view bar and the phone's map cluster, the Ansichten compass (the Karte phone's too), the
+    the view bar and the phone's map cluster, the Ansichten compass, the
     top bar's Verlauf. **Every Menu trigger wears it while its menu is up**, keyed
     on the `data-popup-open` Base UI sets (button sweep HEADS.5, 17.11.2026): the list-head tiles
     (SurfaceControls · `.iconBtn`), the page-head tiles (`.head-tile`, Atemschutz · `.headTile`), any
@@ -1312,10 +1312,9 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     exception is a panel door that «Beschriftung … Aus» left a bare glyph (Verlauf, Gebäude-Info,
     Messungen): its host marks it `data-holdname` while it shows no word, a hold names it and the
     release opens nothing (owner, Üben feedback 27.11.2026).
-  - *The compass hold* (GESTURES.7, owner 17.11.2026): **Einsatz → Einpassen, Frieden →
-    Standort.** In an Einsatz a hold on the Lage's compass and on the Plan's north dial
-    (`PlanCompass · onFit`, the whole plan) fits the view; on the peacetime Karte it finds
-    Mein Standort (else fits, `karte/useKarteCamera`). The keys stay 0 = Einpassen, G = Mein Standort.
+  - *The compass hold* (GESTURES.7, owner 17.11.2026): a hold on the Lage's compass and on the Plan's north dial
+    (`PlanCompass · onFit`, the whole plan) fits the view. The peacetime Karte has no
+    compass menu (docs/karte-objekte.md · «Mein Standort»). The keys stay 0 = Einpassen, G = Mein Standort.
   - *Meaning never lives in a `title` or a colour alone* (UX sweep F6, 20.10.2026): a tablet
     never shows a `title`. Where a control's visible word does not say what matters
     («Bereitstellen» does NOT start the contact clock, the Schichten head's «·», the Zeitplan's

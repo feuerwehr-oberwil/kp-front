@@ -1,4 +1,4 @@
-// «Karte & Objekte» — the reference tools: Punkt setzen, Messen, Gefahrgut, and Ebenen as a tool
+// «Karte & Objekte» — the reference tools: Messen, Gefahrgut, and Ebenen as a tool
 // of its own (docs/karte-objekte.md · «The viewer»). Nothing they make is ever saved.
 
 import { useState } from 'react'
@@ -8,17 +8,15 @@ import { DEFAULT_ERG_RING_MODE } from '../../lib/ergRings'
 import type { ErgState } from '../../lib/karte/overlays'
 import type { LngLat } from '../../types'
 
-export type Tool = null | 'pin' | 'measure' | 'erg' | 'layers'
+export type Tool = null | 'measure' | 'erg' | 'layers'
 
-/** The armed tool (`initial`: the one the session kept — only WHICH one, lib/karte/session; never
- *  the pin mode), Messen's path, Gefahrgut's number, mode and centre, and whether the compass menu
- *  is open (an armed tool closes it). What the rest of the surface does about a tool (a phone's
+/** The armed tool (`initial`: the one the session kept — only WHICH one, lib/karte/session),
+ *  Messen's path, and Gefahrgut's number, mode and centre. What the rest of the surface does about a tool (a phone's
  *  tool leaves the plan and the search) is the surface's, around `toggleTool`. */
 export function useKarteTools(initial: Tool) {
   const [tool, setToolState] = useState<Tool>(initial)
   const measure = useMeasure(tool === 'measure')
   const [erg, setErg] = useState<ErgState>(() => ({ un: '', mode: DEFAULT_ERG_RING_MODE, center: null, at: new Date() }))
-  const [viewsOpen, setViewsOpen] = useState(false)
   // the phone's Gefahrgut opened by a TAP with no UN number yet: the number pad comes up at once
   // (owner, review round 3); with a number set it opens on the result, no keyboard. Only a tap may
   // raise it (iOS), so a Gefahrgut restored with the session never takes the caret.
@@ -37,8 +35,7 @@ export function useKarteTools(initial: Tool) {
     // putting Messen down keeps its path: armed again it shows it, «Leeren» is the one wipe
     // (MapToolDocks · the Lage's Messen dock has the rule)
     setToolState((cur) => (cur === t ? null : t))
-    setViewsOpen(false)
     if (t === 'erg' && tool !== 'erg') setErg((e) => ({ ...e, center: e.center ?? at(), at: new Date() }))
   }
-  return { tool, setToolState, toggleTool, measure, erg, setErg, viewsOpen, setViewsOpen, ergKeys, keysFor }
+  return { tool, setToolState, toggleTool, measure, erg, setErg, ergKeys, keysFor }
 }

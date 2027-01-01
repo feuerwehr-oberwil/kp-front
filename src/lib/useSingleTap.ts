@@ -62,5 +62,7 @@ export function useSingleTap<T>(open: (what: T) => void, box: () => Node | null 
     s.quick = false
     s.wait = window.setTimeout(() => latest.current.open(what), SINGLE_TAP_WAIT_MS)
   }
-  return { down, up, tap }
+  /** another gesture answered meanwhile (a right click): the waiting tap opens nothing and pairs with no later one */
+  const drop = () => { window.clearTimeout(st.current.wait); st.current.last = null }
+  return { down, up, tap, drop }
 }

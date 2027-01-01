@@ -55,6 +55,8 @@
 @media (max-width: 1023px), (pointer: coarse) { .vrail-zoom { display: none; } }
 /* no transition: the needle is set on every rotate frame (MapViewsMenu · CompassGlyph) */
 .vrail-compass { display: grid; place-items: center; }
+/* «Mein Standort» while the map is centred on the device (karte/KarteViewButtons), as .fab-locate */
+.vrail-locate[data-on-me] { color: var(--blue-strong); }
 /* expand toggle — the shared .rail-exp chrome, but row-reversed so the chevron sits in the
    right-edge glyph column (the rail is anchored right and opens leftward), and pointing the
    other way. */

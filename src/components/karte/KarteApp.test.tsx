@@ -161,9 +161,11 @@ const PLAIN = { normalizer: (t: string) => t.replace(/\u2060/g, '') }
 
 /** a PointerEvent jsdom will not build itself — `pointerType` is the whole question for the
  *  surface's hold, which only a finger (or a pen) ever starts */
-const touchEvent = (type: string, clientX: number, clientY: number, pointerType = 'touch') => {
+const touchEvent = (type: string, clientX: number, clientY: number, pointerType = 'touch', later = 0) => {
   const e = new MouseEvent(type, { bubbles: true, clientX, clientY })
   Object.defineProperty(e, 'pointerType', { value: pointerType })
+  // the fake timers move no event clock: the release of a hold says how much later it came
+  if (later) Object.defineProperty(e, 'timeStamp', { value: e.timeStamp + later })
   return e
 }
 /** a real canvas inside a real container, the way maplibre hands them out: the surface's pointer
@@ -198,6 +200,17 @@ const runOutHold = async (press: () => void, pressed?: () => void) => {
 /** finger down and still for longer than the long press */
 const hold = (canvas: HTMLCanvasElement, x: number, y: number) =>
   runOutHold(() => { canvas.dispatchEvent(touchEvent('pointerdown', x, y)) })
+
+/** mount, then set a point as a finger does: the map held still at `at` */
+const mountWithPoint = async (at: { lng: number; lat: number }) => {
+  const { canvas, box } = canvasHarness(at)
+  const r = mount()
+  await screen.findByRole('button', { name: /Schloss Musterdorf/ })
+  act(() => (lastMap() as unknown as { onSettled: () => void }).onSettled())
+  await hold(canvas, 40, 40)
+  box.remove()
+  return r
+}
 
 const mount = (over: Partial<KarteAppProps> = {}) => {
   const onOpenVisits = vi.fn()
@@ -437,17 +450,16 @@ describe('KarteApp', () => {
     box.remove()
   })
 
-  // owner, review round 7 (20.10.2026), points 7 + 11: «also on mobile highlight the building
-  // outlines on hold so we know what we're pressing before we let go» + «the point setting option
-  // should also occur automatically if you just long press on the map». His own split, in a
-  // grilling round the same day: a hold on a building only highlights, a hold on FREE map sets
-  // the point.
-  it('holds a building to light it and free map to set a point', async () => {
+  // the press lights the building at once, a short one opens it, and a long one sets a point – on free
+  // map and on a building alike: no button sets one
+  it('holds the map to set a point, on a building too', async () => {
     const sq = (lng: number, lat: number, d: number) => [[lng, lat], [lng + d, lat], [lng + d, lat + d], [lng, lat + d], [lng, lat]]
     const house = sq(7.5700, 47.5236, 0.0002)
     rec.catalogue = { ...CATALOGUE, objects: CATALOGUE.objects.map((o) => (o.id === 'schloss' ? { ...o, footprint: { type: 'MultiPolygon', coordinates: [[house]] } } : o)) }
     let under = { lng: 7.5701, lat: 47.5237 }
     const { canvas, box } = canvasHarness(() => under)
+    const onMap: Record<string, (e: unknown) => void> = {}
+    Object.assign(rec.fakeMap!, { getMap: () => ({ on: (type: string, fn: (e: unknown) => void) => { onMap[type] = fn }, getCanvasContainer: () => box }) })
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
     act(() => (lastMap() as unknown as { onSettled: () => void }).onSettled())
@@ -456,10 +468,24 @@ describe('KarteApp', () => {
 
     // the finger lands on the Schloss: the outline answers AT ONCE, before the hold is over
     await runOutHold(() => { canvas.dispatchEvent(touchEvent('pointerdown', 40, 40)) }, () => expect(lit()).toBe(true))
-    // …and holding it there is still no pin — the release opens the object, as a tap always did
-    expect(screen.queryByText('Gesetzter Punkt')).toBeNull()
-    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)) })
+    // …past the hold the point is set, and its release does not open the object
     expect(lit()).toBe(false)
+    const pinAt = (lng: number) => document.querySelector(`[data-marker][data-lng="${lng}"]`)
+    expect(pinAt(7.5701)).toBeTruthy()
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40, 'touch', LONG_PRESS_MS)); lastMap().onMapClick([7.5701, 47.5237]) })
+    expect(pinAt(7.5701)).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
+
+    // on the object's own tag the same: its click after the hold is swallowed
+    const mark = document.querySelector('[data-object="schloss"]')!
+    const twin = box.appendChild(mark.cloneNode()) // React keeps the real one; the listeners sit on `box`
+    await runOutHold(() => { twin.dispatchEvent(touchEvent('pointerdown', 40, 40)) })
+    act(() => { twin.dispatchEvent(touchEvent('pointerup', 40, 40, 'touch', LONG_PRESS_MS)) })
+    // the click reaches the map's handler first, then the tag's
+    act(() => lastMap().onMapClick([7.5701, 47.5237]))
+    fireEvent.click(mark, { detail: 1 })
+    expect(pinAt(7.5701)).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
 
     // a finger that travels is panning: the outline goes out again
     act(() => { canvas.dispatchEvent(touchEvent('pointerdown', 40, 40)) })
@@ -472,13 +498,44 @@ describe('KarteApp', () => {
     under = { lng: 7.57175, lat: 47.52015 }
     await hold(canvas, 40, 40)
     expect(await screen.findByText('bei Starenstrasse 19')).toBeTruthy()
-    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)); lastMap().onMapClick([7.57175, 47.52015]) })
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40, 'touch', LONG_PRESS_MS)); lastMap().onMapClick([7.57175, 47.52015]) })
     expect(screen.getByText('bei Starenstrasse 19')).toBeTruthy()
+
+    // a busy device: the timer ran before the release of a SHORT press – its click opens the building
+    under = { lng: 7.5701, lat: 47.5237 }
+    await hold(canvas, 40, 40)
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)); lastMap().onMapClick([7.5701, 47.5237]) })
+    expect(pinAt(7.5701)).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+
+    // …and on free map it takes the pin away again
+    under = { lng: 7.5709, lat: 47.5201 }
+    await hold(canvas, 40, 40)
+    expect(pinAt(7.5709)).toBeTruthy()
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)) })
+    expect(pinAt(7.5709)).toBeNull()
+    // the same for a pan that started before the hold was over
+    await hold(canvas, 40, 40)
+    act(() => { canvas.dispatchEvent(touchEvent('pointermove', 90, 90)) })
+    expect(pinAt(7.5709)).toBeNull()
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 90, 90)) })
+
+    // two fingers at rest are a pinch that paused, not a hold
+    await runOutHold(() => {
+      canvas.dispatchEvent(touchEvent('pointerdown', 40, 40))
+      canvas.dispatchEvent(Object.assign(touchEvent('pointerdown', 120, 120), { isPrimary: false }))
+    })
+    expect(pinAt(7.5709)).toBeNull()
 
     // a mouse never holds: it has the hover (which answers a MOVE), so its press lights nothing
     under = { lng: 7.5701, lat: 47.5237 }
     act(() => { canvas.dispatchEvent(touchEvent('pointerdown', 40, 40, 'mouse')) })
     expect(lit()).toBe(false)
+    // …its right click sets the point (maplibre keeps `contextmenu` silent after a right-drag)
+    under = { lng: 7.5713, lat: 47.5232 }
+    expect(pinAt(7.5713)).toBeNull()
+    act(() => onMap.contextmenu({ lngLat: under, preventDefault: () => {} }))
+    expect(pinAt(7.5713)).toBeTruthy()
     box.remove()
   })
 
@@ -538,11 +595,8 @@ describe('KarteApp', () => {
     }
   })
 
-  it('drops a pin with the tool and files a Meldung at that place', async () => {
-    const { onOpenVisits } = mount()
-    await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    fireEvent.click(screen.getByRole('button', { name: 'Punkt setzen' }))
-    act(() => lastMap().onMapClick([7.57175, 47.52015]))
+  it('sets a point and files a Meldung at that place', async () => {
+    const { onOpenVisits } = await mountWithPoint({ lng: 7.57175, lat: 47.52015 })
     expect(await screen.findByText('bei Starenstrasse 19')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Melden' }))
     const href = onOpenVisits.mock.calls[0][0] as string
@@ -558,10 +612,7 @@ describe('KarteApp', () => {
   // too (a closed object or building sheet keeps the place selected for a second look)
   it('on a phone: closing a dropped point\'s sheet takes the point off the map', async () => {
     rec.phone = true
-    mount()
-    await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    fireEvent.click(screen.getByRole('button', { name: 'Punkt setzen' }))
-    act(() => lastMap().onMapClick([7.57175, 47.52015]))
+    await mountWithPoint({ lng: 7.57175, lat: 47.52015 })
     expect(await screen.findByText('bei Starenstrasse 19')).toBeTruthy()
     const pinAt = () => document.querySelector('[data-marker][data-lng="7.57175"][data-lat="47.52015"]')
     expect(pinAt()).toBeTruthy()
@@ -579,7 +630,7 @@ describe('KarteApp', () => {
     expect(options[1].textContent).toMatch(/Remise Schloss/)
   })
 
-  it('typed coordinates: one row, the address service is not asked, a tap sets the point of «Punkt setzen»', async () => {
+  it('typed coordinates: one row, the address service is not asked, a tap sets the point', async () => {
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
     vi.mocked(geocodeSearch).mockClear()
@@ -1012,13 +1063,11 @@ describe('KarteApp', () => {
   })
 
   // button round 17.11.2026 (CHROME.10): Ebenen OPENS a panel – open it is expanded (the open wash),
-  // not pressed, and the Karte stays «here»; the two map squares say their word under the glyph
-  it('on a phone: open Ebenen is expanded, not pressed, and the map squares are worded', async () => {
+  // not pressed, and the Karte stays «here»
+  it('on a phone: open Ebenen is expanded, not pressed', async () => {
     rec.phone = true
     mount()
     const nav = await screen.findByRole('navigation', { name: 'Karte & Objekte' })
-    expect(screen.getByRole('button', { name: appConfig.copy.karte.tools.pin }).textContent).toBe(appConfig.copy.karte.tools.pinShort)
-    expect(screen.getByRole('button', { name: appConfig.copy.mapViews.title }).textContent).toBe(appConfig.copy.mapViews.title)
     const ebenen = within(nav).getByRole('button', { name: 'Ebenen' })
     expect(ebenen.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(ebenen)
@@ -1037,9 +1086,9 @@ describe('KarteApp', () => {
     expect([...nav.querySelectorAll('.nav-item')].map((b) => b.getAttribute('aria-label'))).toEqual(['Karte', 'Checkliste', 'Messen', 'Gefahrgut', 'Ebenen'])
     fireEvent.click(within(nav).getByRole('button', { name: 'Checkliste' }))
     expect(screen.getByTestId('library')).toBeTruthy()
-    // the map's round search button, the pin and the compass are the map's
+    // the map's round search button and «Mein Standort» are the map's
     expect(screen.queryByRole('button', { name: 'Suchen' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Punkt setzen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mein Standort' })).toBeNull()
     fireEvent.change(screen.getByLabelText('Anleitung oder Checkliste suchen', PLAIN), { target: { value: 'Generator' } })
     expect(screen.getByTestId('library').textContent).toBe('Generator')
     fireEvent.click(within(nav).getByRole('button', { name: 'Messen' }))
@@ -1080,60 +1129,21 @@ describe('KarteApp', () => {
     }
   })
 
-  // owner, 01.12.2026: the phone's floating squares said «Punkt setzen» and «Ansichten» with the words off
-  it('without them on a phone: the floating squares are glyphs only, still named', async () => {
-    const prefs = loadPrefs()
-    savePrefs({ ...prefs, railLabels: 'off', railLabelsChosen: true })
-    rec.phone = true
-    try {
-      mount()
-      await screen.findByRole('navigation', { name: 'Karte & Objekte' })
-      expect(screen.getByRole('button', { name: appConfig.copy.karte.tools.pin }).textContent).toBe('')
-      expect(screen.getByRole('button', { name: appConfig.copy.mapViews.title }).textContent).toBe('')
-    } finally {
-      savePrefs(prefs)
-    }
-  })
-
   // the viewer's keyboard (lib/karte/hotkeys): the Einsatz's keys where they mean the same, and
-  // its own P · U · / for what the Einsatz has no surface for
+  // its own U · / for what the Einsatz has no surface for
   describe('the keyboard', () => {
     const key = (k: string, mod: KeyboardEventInit = {}) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mod })) })
     const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed')
 
-    it('D arms Messen, Escape puts it away; P and U arm Punkt setzen and Gefahrgut', async () => {
+    it('D arms Messen, Escape puts it away; U arms Gefahrgut', async () => {
       mount()
       await act(async () => {})
       key('d')
       expect(pressed(appConfig.copy.karte.tools.measure)).toBe('true')
       key('Escape')
       expect(pressed(appConfig.copy.karte.tools.measure)).toBe('false')
-      key('p')
-      expect(pressed(appConfig.copy.karte.tools.pin)).toBe('true')
       key('u')
       expect(pressed(appConfig.copy.karte.tools.erg)).toBe('true')
-    })
-
-    // GESTURES.14: every armed state has a visible ✕ – «Punkt setzen» had only its hint
-    it('Punkt setzen wears the ✕ the other tools have, and it puts the tool away', async () => {
-      mount()
-      await act(async () => {})
-      key('p')
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
-      expect(pressed(appConfig.copy.karte.tools.pin)).toBe('false')
-    })
-
-    // UX sweep 29.11.2026 #24: its dock is every armed tool's – the name tile leads, the instruction
-    // stands in the dock's own card (DockInfo · open), the one at the foot of the map
-    it('Punkt setzen\'s dock is led by its name tile, its instruction standing in the dock\'s card', async () => {
-      mount()
-      await act(async () => {})
-      key('p')
-      const dock = document.querySelector('.wb-dock')!
-      expect(within(dock as HTMLElement).getByRole('img', { name: appConfig.copy.karte.tools.pin })).toBeTruthy()
-      expect(screen.getAllByRole('status').filter((el) => el.textContent === appConfig.copy.karte.pinHint)).toHaveLength(1)
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
-      expect(screen.queryAllByRole('status').filter((el) => el.textContent === appConfig.copy.karte.pinHint)).toHaveLength(0)
     })
 
     it('C opens the Checkliste and K goes back; / focuses the bar\'s search field', async () => {
@@ -1513,10 +1523,8 @@ describe('KarteApp', () => {
     expect(within(near).queryByText('Hydranten nicht geladen.')).toBeNull()
   })
 
-  // owner, Karte Haus round 2: «change the long press on the compass to zoom in to the user's
-  // location which is more likely than the entire village» – the village only without a position
-  it('holding the compass zooms onto my position, and fits the village when there is none', async () => {
-    rec.phone = true
+  it.each([true, false])('«Mein Standort»: to me, tapped again the whole area; the compass only on a turned map (phone: %s)', async (phone) => {
+    rec.phone = phone
     const easeTo = vi.fn(), fitBounds = vi.fn()
     rec.fakeMap = {
       getContainer: () => document.createElement('div'), getZoom: () => 14, getCenter: () => ({ lng: 7.57, lat: 47.52 }), getPadding: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -1524,24 +1532,55 @@ describe('KarteApp', () => {
       getBounds: () => ({ getWest: () => 7.5, getSouth: () => 47.5, getEast: () => 7.6, getNorth: () => 47.6 }),
       easeTo, jumpTo: () => {}, fitBounds, getMap: () => ({ on: () => {} }),
     }
+    const HERE = { coords: { longitude: 7.571, latitude: 47.524 } } as GeolocationPosition
     let granted = true
+    let late: PositionCallback[] | null = null // set: the fixes wait
     vi.stubGlobal('navigator', { ...navigator, geolocation: {
-      getCurrentPosition: (ok: PositionCallback, err: PositionErrorCallback) => (granted
-        ? ok({ coords: { longitude: 7.571, latitude: 47.524 } } as GeolocationPosition)
+      getCurrentPosition: (ok: PositionCallback, err: PositionErrorCallback) => (late ? late.push(ok) : granted
+        ? ok(HERE)
         : err({ code: 1 } as GeolocationPositionError)),
     } })
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    const hold = async () => {
-      const compass = screen.getAllByRole('button', { name: appConfig.copy.mapViews.title })[0]
-      await runOutHold(() => { fireEvent.pointerDown(compass, { clientX: 0, clientY: 0, button: 0, pointerType: 'touch' }) })
-    }
-    await hold()
-    expect(easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ center: [7.571, 47.524], zoom: 17 }))
-    expect(fitBounds).not.toHaveBeenCalled()
-    granted = false
-    await hold()
-    expect(fitBounds).toHaveBeenCalledTimes(1)
+    const look = (center: [number, number], bearing = 0) => act(() => (lastMap() as unknown as { onView: (v: object) => void }).onView({ center, zoom: 17, bearing }))
+    const tap = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.mapViews.locate }))
+    const now = vi.spyOn(performance, 'now')
+    try {
+      tap()
+      expect(easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ center: [7.571, 47.524], zoom: 17 }))
+      look([7.571, 47.524])
+      tap()
+      expect(fitBounds).toHaveBeenCalledTimes(1)
+      // the area may be centred on the dot: the next tap is «to me» all the same
+      tap()
+      expect(fitBounds).toHaveBeenCalledTimes(1)
+      // the map moved away: to me again; and much later the dot may be old, so the tap asks again
+      look([7.56, 47.52])
+      tap()
+      look([7.571, 47.524])
+      now.mockReturnValue(performance.now() + 60_000)
+      tap()
+      expect(fitBounds).toHaveBeenCalledTimes(1)
+      expect(easeTo).toHaveBeenCalledTimes(4)
+      // two taps before the fix came: only the newest answer moves the map, and none after a fit
+      look([7.56, 47.52])
+      const asked: PositionCallback[] = late = []
+      tap()
+      tap()
+      act(() => asked.forEach((ok) => ok(HERE)))
+      expect(easeTo).toHaveBeenCalledTimes(5)
+      late = null
+      // a blocked position still gives the whole area
+      look([7.56, 47.52])
+      granted = false
+      tap()
+      expect(fitBounds).toHaveBeenCalledTimes(2)
+    } finally { now.mockRestore() }
+
+    expect(screen.queryByRole('button', { name: appConfig.copy.mapViews.north })).toBeNull()
+    look([7.571, 47.524], 40)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.mapViews.north }))
+    expect(easeTo).toHaveBeenLastCalledWith({ bearing: 0 })
   })
 
   // owner R4-3: «for the gefahrgut stuff we also need to know the name (show it as attribute)»

@@ -11,7 +11,7 @@ import { useIsPhone } from '../lib/useIsPhone'
 import { useLayer } from '../lib/overlays/layer'
 import { attachMenuSlide } from '../lib/overlays/menuSlide'
 import { keyboardMargin, useKeyboardInset } from '../lib/useKeyboardInset'
-import { useMapBearing } from '../lib/liveBearing'
+import { isTurned, useMapBearing } from '../lib/liveBearing'
 import { useLiveValue, type LiveValue } from '../lib/liveValue'
 import { useFieldDraft } from '../lib/useFieldDraft'
 import s from './MapViewsMenu.module.css'
@@ -31,9 +31,6 @@ export interface ViewsApi {
   onFit: () => void
   /** take a single GPS fix and fly to it (the on-demand «Mein Standort» blue dot) */
   onLocate: () => void
-  /** what holding the compass does, and the ⓘ that says so – absent: fit (`onFit`) with the
-   *  views hint. The Karte home holds to the user's own position (owner, Karte Haus round 2). */
-  hold?: { run: () => void; hint: string }
   /**
    * «Standort teilen» — reporting your own position to the command post for this Einsatz.
    *
@@ -78,11 +75,6 @@ const hasCamera = (v: CameraView) =>
   Array.isArray(v.center) && v.center.length === 2 && Number.isFinite(v.center[0])
   && Number.isFinite(v.center[1]) && Math.abs(v.center[1]) <= 90 && Number.isFinite(v.zoom)
 
-/** Is the map turned away from north? «Nach Norden» only stands in the menu then (owner's
- *  iPhone, 24.11.2026: on a north-up map the row does nothing). Half a degree, not zero: a
- *  keyboard turn back or a flyTo lands near 0, not exactly on it. */
-const isTurned = (bearing: number) => Math.abs(((bearing + 540) % 360) - 180) >= 0.5
-
 /** A saved view's name, being renamed. Return commits and puts the keys down, Esc KEEPS what was
  *  typed and leaves the field (owner, 17.11.2026 – like tapping away; a typo is fixed with ↶). The
  *  name writes when the field is left – also when the menu closes around it without a blur, a tap
@@ -114,7 +106,6 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
   onClose: () => void
 }) {
   const cp = appConfig.copy.mapViews
-  const hint = api.hold?.hint ?? cp.hint
   const current = useLiveValue(api.camera)
   const [editingId, setEditingId] = useState<string | null>(null)
   const isPhone = useIsPhone()
@@ -122,7 +113,7 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
   // the rename field joins the Einsatz sheets' keyboard model (lib/useKeyboardInset, CONT.9): on a
   // phone the dock stands on the bars, where the keys would cover the field – it rides up onto them
   const kb = useKeyboardInset(editingId != null && isPhone)
-  // the ⓘ at the end of the last row (or a locked device's foot) opens its sentence under it – the
+  // the ⓘ at the end of the last row opens its sentence under it – the
   // menu has the room, a floating tip would land on the map – and keeps it in view
   const [help, setHelp] = useState(false)
   const helpRef = useRef<HTMLParagraphElement>(null)
@@ -134,7 +125,7 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
     return el ? attachMenuSlide(el, `.${s.north},.${s.go},.${s.save}`) : undefined
   }, [dockRef])
   // THE ⓘ (InfoToggle): 36px to the eye, 44px to the finger, the blue wash while open
-  const helpBtn = <InfoToggle open={help} onToggle={() => setHelp((v) => !v)} label={hint} className={s.info} />
+  const helpBtn = <InfoToggle open={help} onToggle={() => setHelp((v) => !v)} label={cp.hint} className={s.info} />
 
   // No visible scrim — the dock sits over the map like the measure/draw ToolDock. A tap or a drag
   // beside it only CLOSES it (lib/overlays/layer, owner call 2, 17.11.2026 – on every width; the
@@ -240,12 +231,9 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
             </div>
           </>
         )}
-        {/* a locked device has no «Ansicht speichern» row to end with, and the views hint teaches
-            saving, which it cannot do (RBAC audit 22.10.2026) — so no ⓘ, unless the surface states
-            its own hold (Karte home: `hold.hint`), which is not about saving */}
-        {readOnly && api.hold && <div className={s.foot}>{helpBtn}</div>}
-        {/* the ⓘ's sentence, under whichever row carries it */}
-        {help && (!readOnly || api.hold) && <p ref={helpRef} className={s.help}>{hint}</p>}
+        {/* the ⓘ's sentence, under its row. A locked device has neither: the hint teaches saving,
+            which it cannot do */}
+        {help && !readOnly && <p ref={helpRef} className={s.help}>{cp.hint}</p>}
       </div>
     </>,
     document.body,
@@ -256,10 +244,9 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
  *  owner: «live-update the compass while rotating similar to the wind direction») — the same
  *  per-frame store the wind arrow reads (lib/liveBearing), so only this span re-renders per
  *  frame, never the button, its menu or IncidentWorkspace. While no Karte is mounted it shows the
- *  settled bearing (`camera`, the host's last move end). NO transition on it (07-toolrail · .vrail-compass,
- *  KarteApp · utilGlyph): per frame it would only trail the finger, and at the ±180°
+ *  settled bearing (`camera`, the host's last move end). NO transition on it (07-toolrail · .vrail-compass): per frame it would only trail the finger, and at the ±180°
  *  seam MapLibre's bearing flips sign, which a transition spins the long way round. */
-function CompassGlyph({ camera, className }: { camera: LiveValue<MapCamera>; className: string }) {
+export function CompassGlyph({ camera, className }: { camera: LiveValue<MapCamera>; className: string }) {
   const live = useMapBearing(camera)
   return <span className={className} style={{ transform: `rotate(${-live}deg)` }}><Icon id="compass" /></span>
 }
@@ -270,16 +257,14 @@ function CompassGlyph({ camera, className }: { camera: LiveValue<MapCamera>; cla
  * `Aktuelle Ansicht speichern`. The trigger styling is supplied by the caller so it sits
  * natively in either the tool rail's view bar (`rail`) or the top-right map HUD (`util`).
  */
-export function MapViewsButton({ api, readOnly, variant, btnClassName, activeClassName, glyphClassName, label, open, onOpenChange, coordsOn, onToggleCoords }: {
+export function MapViewsButton({ api, readOnly, btnClassName, activeClassName, glyphClassName, label, open, onOpenChange, coordsOn, onToggleCoords }: {
   api: ViewsApi
   readOnly: boolean
-  variant: 'rail' | 'util'
   btnClassName: string
   /** applied when open, so the compass lights up like any other active tool button */
   activeClassName?: string
   glyphClassName: string
-  /** the word: under the glyph in the rail variant; in the HUD variant only when given (the Karte's
-   *  phone tile – the Einsatz's HUD compass is icon-only) */
+  /** the word under the glyph */
   label?: string
   /** controlled by App so the popover is mutually exclusive with the drawing/measure tool docks */
   open: boolean
@@ -291,11 +276,11 @@ export function MapViewsButton({ api, readOnly, variant, btnClassName, activeCla
   const cp = appConfig.copy.mapViews
   const glyph = <CompassGlyph camera={api.camera} className={glyphClassName} />
 
-  // Hold the compass to fit the incident into view (or what `api.hold` says), without going through the menu. A quiet
+  // Hold the compass to fit the incident into view, without going through the menu. A quiet
   // shortcut for the one row that gets used over and over — deliberately undiscoverable by
   // accident (the OFFER hold, lib/holdTimings, with its ring; cancels on any movement, so a pan or
   // a scroll of the rail never trips it) and never the ONLY way there: «Einpassen» stays a plain
-  // row one tap in. In an Einsatz the hold fits; peacetime's Karte finds Mein Standort (`api.hold`).
+  // row one tap in.
   const triggerRef = useRef<HTMLButtonElement>(null)
   const dockRef = useRef<HTMLDivElement>(null)
   // the way out is every layer's (lib/overlays/layer): a tap beside the dock only closes it, on
@@ -308,7 +293,7 @@ export function MapViewsButton({ api, readOnly, variant, btnClassName, activeCla
   // never lands (pointercancel, a finger that slid off) would otherwise leave the flag set and
   // silently swallow the NEXT tap, turning the compass dead for one press.
   const fired = useRef(false)
-  const holdProps = hold.press(() => { fired.current = true; if (api.hold) api.hold.run(); else api.onFit() })
+  const holdProps = hold.press(() => { fired.current = true; api.onFit() })
   // the hold's charge ring haloes the needle, so the fit never fires without a warning
   const ring = hold.held && <HoldChargeRing since={hold.held.since} ms={LONG_PRESS_MS} />
 
@@ -330,9 +315,7 @@ export function MapViewsButton({ api, readOnly, variant, btnClassName, activeCla
           onOpenChange(!open)
         }}
       >
-        {variant === 'rail'
-          ? <><span className="vrail-glyph"><span className="tb-act-ic">{glyph}{ring}</span></span><span className="vrail-label">{label ?? cp.title}</span></>
-          : <><span className="tb-act-ic">{glyph}{ring}</span>{label && <span>{label}</span>}</>}
+        <span className="vrail-glyph"><span className="tb-act-ic">{glyph}{ring}</span></span><span className="vrail-label">{label ?? cp.title}</span>
       </button>
       {open && <ViewsPopover dockRef={dockRef} api={api} readOnly={readOnly} coordsOn={coordsOn} onToggleCoords={onToggleCoords} onClose={() => onOpenChange(false)} />}
     </>

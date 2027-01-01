@@ -6,17 +6,16 @@ import { resolveHotkey } from '../hotkeys'
 // module with that number (the selected object's) · D Messen · B Ebenen · G Mein Standort ·
 // 0 Einpassen · + − zoom · ⌘ , Einstellungen · ? Hilfe. On top, only what the Einsatz has no
 // surface for:
-//   P Punkt setzen (P is Anwesenheit in an Einsatz, which the viewer does not have)
 //   U Gefahrgut (the UN number it asks for; U is Umkreis in an Einsatz, a tool the viewer lacks)
 //   / and ⌘ K the search – the web's and the apps' search key, free in both modes
 // A key of the Einsatz the viewer has nothing for (A, M, R, V, L …) decodes to nothing here, so it
 // is never claimed. Escape is not a shortcut and stays the surface's (KarteApp · escape).
 
-export type KarteTool = 'pin' | 'measure' | 'erg'
+export type KarteTool = 'measure' | 'erg'
 
 /** the letter of each viewer tool – the single source the tablet rail's badges (ToolRail ·
  *  toolKey) and `resolveKarteHotkey` both read. Messen keeps the Einsatz's D. */
-export const KARTE_TOOL_KEY: Record<KarteTool, string> = { pin: 'P', measure: 'D', erg: 'U' }
+export const KARTE_TOOL_KEY: Record<KarteTool, string> = { measure: 'D', erg: 'U' }
 
 /** the badge for a viewer rail tile, or undefined for a tile without a key */
 export function karteToolKey(id: string): string | undefined {

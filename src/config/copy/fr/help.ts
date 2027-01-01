@@ -78,7 +78,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Outils' },
           { kind: 'list', items: [
-            '**Poser un point** – un point avec son adresse et ses coordonnées (LV95 + WGS84) à copier. Un appui long sur la carte libre en pose un aussi.',
+            '**Point** – appui long sur la carte, aussi sur un bâtiment (avec une souris : clic droit) : un point avec son adresse et ses coordonnées (LV95 + WGS84) à copier.',
+            '**Ma position** – va à ta position ; toucher encore une fois montre toute la zone. Si la carte est tournée, une **boussole** apparaît à côté : la toucher remet le nord en haut.',
             '**Mesurer** – distance ou surface.',
             '**Matières dangereuses** – saisir le numéro UN : les indications ADR/ERG et les distances en cercles autour du point choisi.',
             '**Couches** – conduites, hydrantes, radar météo et les données de la station ; un réglage propre, indépendant de toute intervention.',
@@ -197,8 +198,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'sub', text: 'Carte & objets (sans intervention)' },
           { kind: 'list', items: [
             'Les mêmes touches là où la même chose existe : [[K]] Carte · [[C]] Checklist · les chiffres les modules de l’objet choisi · [[D]] Mesurer · [[B]] Couches · [[G]] Ma position · [[0]] Ajuster · [[+]] / [[−]] Zoom · [[⌘]] [[,]] Réglages · [[?]] cette aide.',
-            'En plus, ce qui n’existe qu’ici : [[P]] Poser un point (P comme Punkt) · [[U]] Matières dangereuses (U comme numéro UN) · [[/]] ou [[⌘]] [[K]] la recherche.',
-            '[[Esc]] revient pas à pas vers la carte : recherche → Vues → outil → plan ouvert → sélection.',
+            'En plus, ce qui n’existe qu’ici : [[U]] Matières dangereuses (U comme numéro UN) · [[/]] ou [[⌘]] [[K]] la recherche.',
+            '[[Esc]] revient pas à pas vers la carte : recherche → outil → plan ouvert → sélection.',
           ] },
         ],
       },

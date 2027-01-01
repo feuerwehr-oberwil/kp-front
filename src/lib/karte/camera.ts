@@ -31,7 +31,7 @@ import type { LngLat } from '../../types'
 
 /** A map tool armed for a tap (components/karte/useKarteTools · Tool), and Gefahrgut's ring mode. */
 export function toolTakesTaps(tool: Tool, ergMode: string): boolean {
-  return tool === 'measure' || tool === 'pin' || (tool === 'erg' && ergMode !== 'off')
+  return tool === 'measure' || (tool === 'erg' && ergMode !== 'off')
 }
 
 export interface Padding { top: number; bottom: number; left: number; right: number }

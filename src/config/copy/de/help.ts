@@ -99,7 +99,8 @@ export const helpCopy = {
           ] },
           { kind: 'sub', text: 'Werkzeuge' },
           { kind: 'list', items: [
-            '**Punkt setzen** – ein Punkt mit Adresse und Koordinaten (LV95 + WGS84) zum Kopieren. Langes Drücken auf die freie Karte setzt ihn ebenso.',
+            '**Punkt** – lange auf die Karte drücken, auch auf ein Gebäude (mit der Maus: Rechtsklick): ein Punkt mit Adresse und Koordinaten (LV95 + WGS84) zum Kopieren.',
+            '**Mein Standort** – zum eigenen Standort; dort noch einmal antippen zeigt das ganze Gebiet. Ist die Karte gedreht, steht ein **Kompass** dabei: antippen dreht sie nach Norden.',
             '**Messen** – Strecke oder Fläche.',
             '**Gefahrgut** – UN-Nummer eingeben: die Angaben nach ADR/ERG und die Abstände als Kreise um den gewählten Punkt.',
             '**Ebenen** – Leitungen, Hydranten, Wetter-Radar und die Stationsdaten; eine eigene Einstellung, unabhängig von jedem Einsatz.',
@@ -218,8 +219,8 @@ export const helpCopy = {
           { kind: 'sub', text: 'Karte & Objekte (ohne Einsatz)' },
           { kind: 'list', items: [
             'Dieselben Tasten, wo es dasselbe gibt: [[K]] Karte · [[C]] Checkliste · Zahlen die Module des gewählten Objekts · [[D]] Messen · [[B]] Ebenen · [[G]] Mein Standort · [[0]] Einpassen · [[+]] / [[−]] Zoom · [[⌘]] [[,]] Einstellungen · [[?]] diese Hilfe.',
-            'Dazu, was es nur hier gibt: [[P]] Punkt setzen · [[U]] Gefahrgut (U wie UN-Nummer) · [[/]] oder [[⌘]] [[K]] die Suche.',
-            '[[Esc]] geht Schritt für Schritt zurück zur Karte: Suche → Ansichten → Werkzeug → offener Plan → Auswahl.',
+            'Dazu, was es nur hier gibt: [[U]] Gefahrgut (U wie UN-Nummer) · [[/]] oder [[⌘]] [[K]] die Suche.',
+            '[[Esc]] geht Schritt für Schritt zurück zur Karte: Suche → Werkzeug → offener Plan → Auswahl.',
           ] },
         ],
       },

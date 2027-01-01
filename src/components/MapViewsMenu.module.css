@@ -112,4 +112,3 @@
 /* a LOCKED device's ⓘ (no «Ansicht speichern» row to end with) sits bottom-right, in the column
    the rows' ⓘ stands in (`.info`). No `.sep` above it: a hairline plus its own margin right next
    to this button's own padding just doubled up the empty band the lone icon already sits in. */
-.foot { display: flex; justify-content: flex-end; padding: 8px 0 0; }
