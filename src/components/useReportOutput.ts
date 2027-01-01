@@ -5,8 +5,9 @@
 // ⚠️ EINGEREIHT IST NICHT GEDRUCKT: a PDF in hand stamps `reportMadeAt` at once, a queued job
 // only holds `printJob` – the stamp waits for the relay to say `done` (settlePrintJob).
 
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { isOnline } from '../lib/connectivity'
 import { fillTemplate } from '../lib/format'
 import { withTimeout } from '../lib/withTimeout'
 import { NotSaved } from '../lib/download'
@@ -114,13 +115,30 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     const label = (r: string) => (r === 'kdt' ? S.roleKdt : r === 'handover' ? S.roleReceiver : S.roleEl)
     toast(fillTemplate(S.leftOff, { roles: roles.map(label).join(', ') }), { icon: 'warn', tone: 'warn' })
   }
+  const pdfRunning = useRef(false)
+  /** The one door to a PDF, for every button that makes one: asked when the PDF would start, because a
+   *  question or a sheet can stand open since the connection went or the last PDF began. */
+  const runPdf = async (make: () => Promise<void>) => {
+    if (pdfRunning.current) return
+    if (!isOnline()) {
+      toast(appConfig.copy.preflight.pdfOffline, { icon: 'warn', tone: 'warn' })
+      return
+    }
+    pdfRunning.current = true
+    setPdfBusy(true)
+    try {
+      await make()
+    } finally {
+      pdfRunning.current = false
+      setPdfBusy(false)
+    }
+  }
   // ONE button (decided 2026-07-18): the server composes the complete rapport — map
   // render included (app/kroki.py) — from pure data. No Druckansicht detour anymore.
   // `also`: the Kroki framing of the same click (startOutput), for the paper alone
   // A paper that cannot be built (`paper` throws at the press) is a failed PDF like any other.
-  const downloadPdf = async (also: Partial<ReportMeta> = {}) => {
+  const downloadPdf = (also: Partial<ReportMeta> = {}) => runPdf(async () => {
     const text = textOf(said())
-    setPdfBusy(true)
     try {
       sayLeftOff(await downloadDirectReportPdf(await savedPaper(also)))
       // The PDF is the proof; the next step («Einsatz abschliessen») is the green head tile, which
@@ -132,22 +150,17 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
         return
       }
       toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'fail' })
-    } finally {
-      setPdfBusy(false)
     }
-  }
+  })
   /** The sheet «Übergabeprotokoll», the receiver's copy of the handover: a download and nothing
    *  else – it is not the Rapport, so no «Rapport erstellt» stamp, no print job, no Ablage. */
-  const downloadHandover = async () => {
-    setPdfBusy(true)
+  const downloadHandover = () => runPdf(async () => {
     try {
       sayLeftOff(await downloadHandoverSheetPdf(await savedPaper({})))
     } catch {
       toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'fail' })
-    } finally {
-      setPdfBusy(false)
     }
-  }
+  })
   // Station print relay: hidden unless the deployment runs one (fail-closed backend);
   // the dot mirrors the agent heartbeat, undo cancels while the job is still queued.
   const [printStatus, setPrintStatus] = useState<PrintRelayStatus | null>(null)

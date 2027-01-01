@@ -102,6 +102,23 @@ describe('ReportPreflight · the PDF with missing Mindestangaben', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: P.pdfFull }).hasAttribute('aria-disabled')).toBe(false)
   })
 
+  it('starts no PDF when the connection goes while the ask is open', async () => {
+    vi.mocked(downloadDirectReportPdf).mockClear()
+    render(<><Overlays /><ReportPreflight incident={incident} reportMeta={{}} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} /></>)
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    const go = within(screen.getByRole('alertdialog')).getByRole('button', { name: P.pdfFull })
+    try {
+      await act(async () => { window.dispatchEvent(new Event('offline')) })
+      await act(async () => { fireEvent.click(go) })
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect(downloadDirectReportPdf).not.toHaveBeenCalled()
+    } finally {
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+    }
+  })
+
   it('lists the open points as rows; tapping one closes the ask and jumps to the step without a PDF', async () => {
     render(
       <>
