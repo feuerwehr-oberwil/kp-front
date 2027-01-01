@@ -182,8 +182,7 @@ import { useSafeBottom, useSafeTop } from '../lib/useSafeTop'
 import { truppOut } from '../lib/truppPhase'
 
 const COLORS = appConfig.drawing.colors
-const loadHouse = () => import('./BuildingHouse')
-const BuildingHouse = lazy(() => loadHouse().then((m) => ({ default: m.BuildingHouse })))
+const BuildingHouse = lazy(() => import('./BuildingHouse').then((m) => ({ default: m.BuildingHouse })))
 /** the last `focus` a board has gone to: it stays set, and a board mounted anew must not take it for a
  *  new one and leave the house for it. The request itself, as each workspace counts its nonces anew */
 let lastFocus: Props['focus'] = null
@@ -2014,7 +2013,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // zoomed into one storey: that one; else the house opens where most is
     setHouseStorey(scale > rest.scale * 1.3 ? floorAt(viewCentre()[1]) : busiestStorey(house, houseMarks(house, annos)))
   }
-  useHouseSwitch({ offered: !!house, warm: loadHouse, leaving: tool !== 'pan' && !!house && houseStorey != null, leave: houseToSheets })
+  useHouseSwitch({ leaving: tool !== 'pan' && !!house && houseStorey != null, leave: houseToSheets })
 
   // a Verlauf row asked to revisit a plan point. Apply once per request (tracked
   // by nonce); if it arrives mid mode-switch before the stage is measured, the

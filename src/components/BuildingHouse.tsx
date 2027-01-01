@@ -22,6 +22,10 @@ import { Icon } from '../lib/icons'
 import { PlanAnno, type PlanAnnoBoard } from './PlanAnno'
 import { Segmented } from './Segmented'
 import s from './BuildingHouse.module.css'
+// ⚠️ The board that opens this chunk, so it is always here already. Named so that the bundler sees this chunk
+// need ALL that the board needs: with only a part of it, it cuts the app's shared file in two along that part,
+// and every start loads more files.
+import './Whiteboard'
 
 interface Props {
   house: House

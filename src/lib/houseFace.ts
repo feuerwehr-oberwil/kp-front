@@ -27,10 +27,8 @@ export function useHouseFace(incidentId: string | undefined, house: House | null
   }]
 }
 
-/** What goes with the switch: its view is fetched while it is only offered, so a tap finds it here, and
- *  an armed tool leaves the house for good – the sheet it works on comes up and stays. */
-export function useHouseSwitch({ offered, warm, leaving, leave }: { offered: boolean; warm: () => Promise<unknown>; leaving: boolean; leave: () => void }): void {
-  useEffect(() => { if (offered) void warm().catch(() => {}) }, [offered, warm])
+/** An armed tool leaves the house for good – the sheet it works on comes up and stays. */
+export function useHouseSwitch({ leaving, leave }: { leaving: boolean; leave: () => void }): void {
   const now = useLatest(leave)
   useEffect(() => { if (leaving) now.current() }, [leaving, now])
 }
