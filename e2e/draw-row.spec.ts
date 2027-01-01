@@ -42,7 +42,7 @@ async function oneRow(page: Page, bar: string) {
   await page.getByRole('button', { name: /^Hinzufügen/ }).first().tap()
   await page.getByRole('button', { name: 'Linie', exact: true }).first().tap()
   await expect(tools, 'the tool bar makes room').toBeHidden()
-  expect((await dock.boundingBox())?.y, 'the options stand in the tool bar’s place').toBeCloseTo(slot!.y, 0)
+  expect((await dock.boundingBox())?.y, 'the options stand in the tool bar’s place').toBeCloseTo(slot?.y ?? NaN, 0)
 
   await dock.getByRole('button', { name: 'Punkte', exact: true }).tap()
   const done = dock.getByRole('button', { name: 'Fertig', exact: true })
@@ -51,7 +51,7 @@ async function oneRow(page: Page, bar: string) {
   await expect(done, 'one point is no line').toBeHidden()
   await tap(page, 220, 420)
   await expect(done).toBeVisible()
-  const x = async (word: string) => (await dock.getByText(word, { exact: true }).boundingBox())!.x
+  const x = async (word: string) => (await dock.getByText(word, { exact: true }).boundingBox())?.x ?? NaN
   expect(await x('Fertig'), '«Fertig» stands after «Info» …').toBeGreaterThan(await x('Info'))
   expect(await x('Abbrechen'), '… beside «Abbrechen»').toBeGreaterThan(await x('Fertig'))
   // the whole row fits: no tile under the sticky «Abbrechen»
