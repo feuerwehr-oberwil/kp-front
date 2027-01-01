@@ -358,7 +358,7 @@ html.rail-dragging .layers-card { transition: none; }
 /* what this device has of the layer, before the eye («Karte & Objekte») */
 .lstate { font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-dim); }
 /* floated on the name's line, so a row's second line keeps the full width */
-.lrow .name .lstate { float: right; margin: 1.5px 0 0 8px; line-height: inherit; }
+.lrow .name .lstate { float: right; margin-left: var(--sp-2); position: relative; top: .12em; line-height: inherit; }
 .lstate[data-state='missing'] { color: var(--amber-strong); }
 .lbase { position: relative; }
 .lbase .lstate { position: absolute; top: 8px; right: 8px; }
