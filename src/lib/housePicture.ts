@@ -1,7 +1,7 @@
 import type { Pt } from './footprint'
 import type { HouseDrawing } from './house'
 import { inkOutline, OUTLINE_SIDE } from './inkOutline'
-import { planRegionUrl } from './pdfRaster'
+import { planRegionUrl, REGION_DROPPED } from './pdfRaster'
 import { composeTiles, tileSides } from './planTileRaster'
 import { planUrl } from './whiteboard'
 
@@ -59,8 +59,11 @@ async function fromTiles(url: string, clip: HouseDrawing['clip'], side: number, 
 async function fromPdf(url: string, clip: HouseDrawing['clip'], side: number, signal: AbortSignal): Promise<HTMLCanvasElement> {
   const render = () => planRegionUrl(url, clip, side * side, side, () => !signal.aborted)
   const img = new Image()
-  // a house closed just before may have dropped the very render this one shares: then it is asked for again
-  img.src = await render().catch((e: unknown) => { if (signal.aborted) throw e; return render() })
+  // a house closed just before may have dropped the very render this one shares: only then it is asked for again
+  img.src = await render().catch((e: unknown) => {
+    if (signal.aborted || !(e instanceof Error && e.message === REGION_DROPPED)) throw e
+    return render()
+  })
   keepOn(signal)
   await img.decode()
   keepOn(signal)

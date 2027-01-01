@@ -41,6 +41,12 @@ async function tileImage(url: string, patience?: TilePatience): Promise<ImageBit
 
 /** how the clip lies on a layout: its size in sheet fractions, and its height / width */
 const clipShape = ([x0, y0, x1, y1]: Clip, aspect: number) => ({ cw: x1 - x0, ch: y1 - y0, shape: ((y1 - y0) * aspect) / (x1 - x0) })
+/** the picture's size in whole px: the clip's own shape, its long side at `maxSide`. Which level covers it
+ *  is asked of THIS width, in both functions below, or they disagree at the edge between two levels */
+const outSize = (maxSide: number, shape: number) => ({
+  outW: Math.max(1, Math.round(shape >= 1 ? maxSide / shape : maxSide)),
+  outH: Math.max(1, Math.round(shape >= 1 ? maxSide : maxSide * shape)),
+})
 
 /**
  * The sides to ask `composeTiles` for, one after the other, by a caller that takes a softer picture
@@ -55,7 +61,7 @@ export async function tileSides(url: string, clip: Clip, maxSide: number, minSid
   const { cw, shape } = clipShape(clip, layout.aspect)
   const box = layout.boxes.find((b) => clip[1] < b.top + b.height && clip[3] > b.top)
   if (!box || !(cw > 0)) return []
-  const first = pickLevel(box.page, (maxSide / Math.max(1, shape) / cw) * box.width)
+  const first = pickLevel(box.page, (outSize(maxSide, shape).outW / cw) * box.width)
   const coarser = box.page.levels.filter((l) => l.width < first.width)
     .map((l) => Math.round((l.width / box.width) * cw * Math.max(1, shape)))
   return [maxSide, ...coarser.filter((side) => side >= minSide).sort((a, b) => b - a)]
@@ -75,9 +81,7 @@ export async function composeTiles(url: string, clip: Clip = WHOLE, maxSide = 18
   const [cx0, cy0, cx1, cy1] = clip
   const { cw, ch, shape } = clipShape(clip, layout.aspect)
   if (!(cw > 0) || !(ch > 0)) return null
-  // the output's size: the clip's own shape, its long side at maxSide
-  const outW = Math.max(1, Math.round(shape >= 1 ? maxSide / shape : maxSide))
-  const outH = Math.max(1, Math.round(shape >= 1 ? maxSide : maxSide * shape))
+  const { outW, outH } = outSize(maxSide, shape)
   const canvas = document.createElement('canvas')
   canvas.width = outW
   canvas.height = outH

@@ -404,7 +404,7 @@ export function planRegionUrl(
   const cached = previewCache.get(key)
   if (cached) { previewCache.delete(key); previewCache.set(key, cached); return cached } // touch for LRU
   const p = regionQueue.then(() => {
-    if (!alive()) throw new Error('region bake dropped')
+    if (!alive()) throw new Error(REGION_DROPPED)
     return renderRegion(url, clip, budgetPx, maxSide)
   })
   regionQueue = p.catch(() => {}) // one rejection must not break the queue for the storeys behind it
@@ -418,6 +418,8 @@ export function planRegionUrl(
   return p
 }
 
+/** what a render says that `alive` dropped before it began (planRegionUrl) */
+export const REGION_DROPPED = 'region bake dropped'
 let regionQueue: Promise<unknown> = Promise.resolve()
 
 async function renderRegion(
