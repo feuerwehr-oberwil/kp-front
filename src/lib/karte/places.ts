@@ -274,9 +274,9 @@ export function pinNear(hit: { label: string; lat: number; lng: number } | null,
  * cadastral survey — never a neighbour's, never by distance. `under` are the object's structures
  * without a surface building (a named row's underground garage, review round 3), drawn dashed. Without one (not derived yet, the
  * sources off, nothing official at the point) the OSM outline the point lies in, as before
- * (`outlineFor`). Null = no building known: the map shows the object at its point.
+ * (`outlineFor`); only then `ringsNear` is asked, it measures a cell's outlines against the houses. Null = no building known: the map shows the object at its point.
  */
-export function objectBuildings(obj: Pick<StationObject, 'lat' | 'lng' | 'kind' | 'footprint' | 'outline' | 'underground'>, rings: readonly LngLat[][]): { rings: LngLat[][]; main: LngLat[] | null; under: LngLat[][] } | null {
+export function objectBuildings(obj: Pick<StationObject, 'lat' | 'lng' | 'kind' | 'footprint' | 'outline' | 'underground'>, ringsNear: (at: LngLat) => readonly LngLat[][]): { rings: LngLat[][]; main: LngLat[] | null; under: LngLat[][] } | null {
   const at = coordOf(obj)
   // the station said «no outline» (/admin · Lage korrigieren): not even the OSM fallback
   if (!at || obj.outline === 'none') return null
@@ -284,7 +284,7 @@ export function objectBuildings(obj: Pick<StationObject, 'lat' | 'lng' | 'kind' 
   // underground garages / shelters of a named row (review round 3): part of the object, dashed
   const under = footprintRings(obj.underground)
   if (own.length) return { rings: own, main: ringAt(own, at), under }
-  const r = outlineFor(obj, rings)
+  const r = outlineFor(obj, ringsNear(at))
   return r ? { rings: [r], main: r, under } : null
 }
 

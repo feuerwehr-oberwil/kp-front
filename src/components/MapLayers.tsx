@@ -129,7 +129,9 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, bornS
   const look = { isVisible, online, night }
   const baseLayers = layers.filter((l) => l.base)
   const base = shownBase(layers, look)
-  useBornStyle(map, bornStyle, baseLayers.flatMap((b) => baseRasters(b, b === base, look)))
+  useBornStyle(map, bornStyle, bornStyle ? baseLayers.flatMap((b) => b.vector
+    ? vectorBaseLayers(`s-${b.id}`, `l-${b.id}`, night).map(({ id, paint }) => ({ id, shown: b === base, paint }))
+    : baseRasters(b, b === base, look).map(({ id, shown, paint }) => ({ id: `l-${id}`, shown, paint }))) : [])
   /* The GeoJSON overlays (Leitungskataster) are fetched by the app, not by MapLibre: the Ebenen
      row has to be able to say how far a multi-megabyte Leitungen file has got (lib/layerData),
      and a source pointed at the URL would download it a second time inside the worker. Started

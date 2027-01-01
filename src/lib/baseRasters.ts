@@ -1,7 +1,8 @@
-import type { RasterLayerSpecification, StyleSpecification } from 'maplibre-gl'
+import type { LayerSpecification, RasterLayerSpecification, StyleSpecification } from 'maplibre-gl'
 import type { LayerDef } from '../types'
 import { EMPTY_STYLE, vis } from './mapView'
 import { OFFLINE_RASTER_MAX_ZOOM, offlineBase } from './offlineTiles'
+import { vectorBaseStyle } from './swissMap'
 
 // Night mode dims the basemap so it's mostly dark without losing detail (buildings/roads stay
 // visible) — a gentle dim, NOT a full dark/black swap. Applied to the BASE raster only, so the
@@ -77,15 +78,18 @@ export function baseRasters(b: LayerDef, shown: boolean, { online, night }: Omit
 }
 
 /**
- * The style a map opens with under the opening cover: the empty one plus the ONE base raster on
- * screen, exactly as MapLayers draws it – react-map-gl finds both in place and leaves them. A
- * `<Source>` can only add itself once the style has loaded and React has rendered again, and the
- * first tile left that much later (~0.25 s on a tablet). The vector base (the phone
- * apps) still arrives with MapLayers.
+ * The style a map opens with under the opening cover, and in the phone apps always: the empty one plus
+ * the ONE base on screen (a raster, or the apps' vector base), exactly as MapLayers draws it –
+ * react-map-gl finds it in place and leaves it. A `<Source>` can only add itself once the style has
+ * loaded and React has rendered again, and the first tile left that much later (~0.25 s on a tablet).
  */
 export function firstMapStyle(layers: readonly LayerDef[], look: BaseLook): StyleSpecification {
   const base = shownBase(layers, look)
-  const raster = base && !base.vector ? baseRasters(base, true, look).find((r) => r.shown) : undefined
+  if (base?.vector) {
+    const { sources, layers: drawn } = vectorBaseStyle(base, `s-${base.id}`, look.night, `l-${base.id}`) ?? EMPTY_STYLE
+    return { ...EMPTY_STYLE, sources, layers: drawn.map((l) => ({ ...l, layout: { ...l.layout, ...vis(true) } }) as LayerSpecification) }
+  }
+  const raster = base ? baseRasters(base, true, look).find((r) => r.shown) : undefined
   if (!raster?.tiles) return EMPTY_STYLE
   const { id, tiles, maxzoom, paint } = raster
   return {

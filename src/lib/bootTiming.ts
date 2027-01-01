@@ -20,10 +20,15 @@ const onVisibility = () => { if (document.visibilityState === 'hidden') wasHidde
 document.addEventListener('visibilitychange', onVisibility)
 
 // Set once the launch's line went out (reportBoot): a mark after it joins `late`, which goes out
-// as a second line (`nav=late`) when the opening cover is off. That is a kiosk's cold start: its
-// line leaves at the PIN pad, and the Einsatz opens behind the cover after the PIN.
+// as a second line (`nav=late`) when the opening cover is off, or when «Karte & Objekte» stands
+// complete (`map`) with its objects (`objs`). The first is a kiosk's cold start: its line leaves at the PIN pad, and the
+// Einsatz opens behind the cover after the PIN. The second is every start on the Karte, whose
+// splash lifts before the map is drawn.
 let sendLate: ((marks: Record<string, number>) => void) | null = null
 const late: Record<string, number> = {}
+
+/** The first surface is there: the Einsatz without its cover, or the Karte with its objects. */
+const opened = () => 'cover' in marks || ('map' in marks && 'objs' in marks)
 
 /** Record a boot milestone (first call per name wins). Also a User Timing mark `boot:<name>`,
  *  which the performance journeys (e2e/perf/harness · coverMarks) and a devtools profile read. */
@@ -33,8 +38,15 @@ export function markBoot(name: string): void {
   performance.mark?.(`boot:${name}`)
   if (!sendLate) return
   late[name] = marks[name]
-  if (name === 'cover') sendLate(late)
+  if (!opened()) return
+  sendLate(late)
+  sendLate = null
 }
+
+// The Karte tells its two by event: an import from its lazy files makes the bundler split the entry, one
+// more request at every cold start.
+window.addEventListener('kp-objects-in', () => markBoot('objs'), { once: true })
+window.addEventListener('kp-map-whole', () => markBoot('map'), { once: true })
 
 /** milestones the browser already timed: navigation, the render-blocking stylesheet, first paint */
 function browserMarks(): Record<string, number> {
@@ -79,7 +91,7 @@ function workerMarks(): Promise<Record<string, number>> {
 }
 
 /** Send the launch's line once the boot splash is gone (or after 30 s, whatever it shows then),
- *  and the opening cover's marks in a `late` line when they came after it.
+ *  and the opening cover's or the Karte's marks in a `late` line when they came after it.
  *  `send` is the app's beacon, passed in so this module stays import-free. */
 export function reportBoot(send: (body: unknown) => void, build: string): void {
   const flags = {
@@ -101,7 +113,7 @@ export function reportBoot(send: (body: unknown) => void, build: string): void {
     void workerMarks().then((sw) => {
       document.removeEventListener('visibilitychange', onVisibility)
       send({ nav, build, standalone, marks: { ...browserMarks(), ...sw, ...marks, ...flags, hid: wasHidden ? 1 : 0 } })
-      if (!('cover' in marks)) sendLate = (m) => send({ nav: 'late', build, standalone, marks: m })
+      if (!opened()) sendLate = (m) => send({ nav: 'late', build, standalone, marks: m })
     })
   }
   const lifted = () => {

@@ -45,6 +45,15 @@ export function startNativeMapWarmup() {
   }
 }
 
+/** A page without a map (an open list, a plan), or a map whose tiles hang, holds nothing back for longer. */
+const MAX_WAIT_MS = 6_000
+const drawn = new Promise<void>((resolve) => { window.addEventListener('kp-map-whole', () => resolve(), { once: true }) })
+let first: Promise<void> | null = null
+/** Resolves once the first map of this page stands complete (MapView · `kp-map-whole`), or MAX_WAIT_MS after the
+ *  first caller asked. Work that only prepares or counts what the device holds waits for it: at the start
+ *  of a phone app it would run against the map's own tiles. */
+export const mapDrawn = () => first ??= Promise.race([drawn, new Promise<void>((resolve) => { setTimeout(resolve, MAX_WAIT_MS) })])
+
 /** Prepare the exit screen and station layers even when boot resumes an incident directly. */
 export function useNativeMapWarmup(account: string | null, loadKarte: () => Promise<unknown>) {
   useEffect(() => {
@@ -54,15 +63,19 @@ export function useNativeMapWarmup(account: string | null, loadKarte: () => Prom
     window.addEventListener('online', prepare)
     const abort = new AbortController()
     let running = false
+    let stop = () => {}
     const syncArea = () => {
       if (running) return
       running = true
       void import('./native/basemapSync').then(m => m.syncBasemap(abort.signal))
         .catch(() => {}).finally(() => { running = false })
     }
-    syncArea()
-    window.addEventListener('kp-native-sync', syncArea)
-    const stop = startNativeMapWarmup()
+    void mapDrawn().then(() => {
+      if (abort.signal.aborted) return
+      syncArea()
+      window.addEventListener('kp-native-sync', syncArea)
+      stop = startNativeMapWarmup()
+    })
     return () => {
       abort.abort()
       stop()

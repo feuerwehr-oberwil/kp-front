@@ -581,9 +581,12 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   }
   /** only the map the cover hides: one rebuilt after a lost WebGL context is in view */
   const covered = !!underCover && gl.generation === 0
-  const [bornStyle] = useState(() => (underCover
+  /** The base map the map is constructed with: under the cover, and in the phone apps always. Their base
+   *  is on the device, so nothing but the wait for a later render would keep it off the first frame. */
+  const [firstStyle] = useState(() => (underCover || layers.some((l) => l.base && l.vector)
     ? firstMapStyle(layers, { isVisible, online: navigator.onLine !== false, night })
     : undefined))
+  const bornStyle = gl.generation === 0 ? firstStyle : undefined
   // ── the line-end magnets: a dragged end and a line being drawn (components/useMapMagnet) ──
   const {
     endpointDrag, attachmentLines, beginEndpointDrag, moveEndpointDrag, finishEndpointDrag,
@@ -791,7 +794,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // The first COMPLETE frame, once per MapView: framed, and every tile and source of that view
   // loaded or failed (MapOpening · onWhole). Before it, the basemap arrives in patches.
   const settled = useRef(false)
-  const whole = () => { if (!settled.current) { settled.current = true; onSettled?.() } }
+  const whole = () => { if (!settled.current) { settled.current = true; window.dispatchEvent(new Event('kp-map-whole')); onSettled?.() } }
 
   // The point symbols (hydrant, Schieber …), the arrowheads and the Schraffur tiles are
   // registered by <MapImages> — the first child of <Map>, because an effect waiting for
@@ -1454,6 +1457,17 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     onView({ bearing: v.bearing, center, zoom: v.zoom })
   }
 
+  /** The readers of the view get the first one (a framed Einsatz told them already). */
+  const firstView = (m: MlMap) => {
+    if (viewRef.current) return
+    const { lng, lat } = m.getCenter()
+    viewSettled({ longitude: lng, latitude: lat, zoom: m.getZoom(), bearing: m.getBearing() })
+  }
+  /** A map in view that was born with its base: its `load` waits for the base's tiles, and what lies
+   *  over the base must not wait for a tile that hangs. After its first frame, which asks for the
+   *  tiles: they load while React builds the markers. */
+  const standsInView = (m: MlMap) => { m.once('render', () => { mapStands(m); firstView(m) }) }
+
   return (
    <>
     <Map
@@ -1468,7 +1482,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       // map on every pan.
       // eslint-disable-next-line react-hooks/refs
       initialViewState={firstViewState(viewRef.current, fitPoints, initialCenter, initialZoom, initialBearing)}
-      mapStyle={covered && bornStyle ? bornStyle : EMPTY_STYLE}
+      mapStyle={bornStyle ?? EMPTY_STYLE}
       // Map/style/tile errors were only console.error'd by react-map-gl's default handler, so a
       // field failure was invisible to the deployer. Report, but never rethrow: a failed tile
       // must not take the incident down.
@@ -1493,11 +1507,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         const m = e.target
         mapStands(m)
         setMapLoaded(true)
-        // the readers of the view get the first one (a framed Einsatz told them already)
-        if (!viewRef.current) {
-          const { lng, lat } = m.getCenter()
-          viewSettled({ longitude: lng, latitude: lat, zoom: m.getZoom(), bearing: m.getBearing() })
-        }
+        firstView(m)
         // PWA cold start can initialise the map before its container has a real size, leaving a
         // single tile stretched across the view (the "kaleidoscope"). Look again a couple of times
         // once layout settles so MapLibre re-fetches tiles at the correct size.
@@ -1605,8 +1615,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       <QuietAttributionControl />
       <MapImages layers={layers} byName={byName} />
       <MapOffScreen on={offScreen} />
-      <MapOpening onStyled={covered ? mapStands : undefined} stands={mapReady} onDrawn={() => onDrawn?.()} loaded={mapLoaded} onWhole={whole} />
-      <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} bornStyle={covered ? bornStyle : undefined} />
+      <MapOpening onStyled={covered ? mapStands : bornStyle ? standsInView : undefined} stands={mapReady} onDrawn={() => onDrawn?.()} loaded={mapLoaded} onWhole={whole} />
+      <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} bornStyle={bornStyle} />
       {hydrantEdge && mapReady && <HydrantEdge layers={layers} isVisible={isVisible} />}
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen

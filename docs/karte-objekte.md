@@ -1057,8 +1057,8 @@ as lines. Not `Unterstand`.
   the geometry in columns, about half the bytes ([`geodata-architecture.md`](geodata-architecture.md)). The
   device keeps it in IndexedDB (`lib/api/stationReference` · `loadUnderground`), asks the first
   time the row is on per visit (`lib/underground` · `useUnderground`, the Karte and the Einsatz
-  alike), and draws its copy offline; the service worker leaves the route alone (`NetworkOnly`,
-  vite.config). A refusal (401/403) never shows the copy.
+  alike), and draws its copy at once, the server's when it differs; the service worker leaves the route alone (`NetworkOnly`,
+  vite.config). A refusal (401/403) takes the copy away again.
 - **Off:** `UNDERGROUND_WFS=` (empty).
 
 ## Die Häuser (Karte Haus round 1)
@@ -1078,7 +1078,7 @@ for that layer:
   19.10.2026): 6 657 houses, 1.46 MB, 319 KB gzipped, 9 s.
 - **`GET /api/reference/houses[?form=c1&have=<fetchedAt>]`** answers like `/underground`. The Karte asks it
   once per page load (`lib/karte/outlines · useHouses`, `lib/api/stationReference · loadHouses`),
-  keeps it in IndexedDB for offline and indexes it by the OSM cell grid (a house under every cell
+  keeps it in IndexedDB, draws that copy before the server has answered, and indexes it by the OSM cell grid (a house under every cell
   its box touches).
 - **A tap** matches the cell's houses first and OSM only when no house contains the point
   (`ringsAround`): never both, so OSM's block cannot win over the house in it. Objects keep their
@@ -1106,7 +1106,7 @@ The viewer leaves the choice of plan and map downloads to the operator.
 |---|---|---|
 | station addresses | IndexedDB `kp-front-station-addresses` | account sign-in and reconnect |
 | area building register | IndexedDB `kp-front-station-gwr` | account sign-in and reconnect if the station enables building data |
-| object catalogue | IndexedDB `kp-front-station-objects` (one entry) | every online open of `/karte`: asked with `?have=<digest>` of the copy, so an unchanged catalogue is one line and only its `generatedAt` is new |
+| object catalogue | IndexedDB `kp-front-station-objects` (one entry) | every online open of `/karte`: the copy is on the map at once, and the server is asked behind it with `?have=<digest>`, so an unchanged catalogue is one line and only its `generatedAt` is new. A refusal takes the copy away |
 | register facts of a building | IndexedDB `kp-front-station-building:<where>`, the last 300 kept (index `kp-front-station-building-index`) | every building / object looked at online |
 | plan PDF | the service worker's `reference-plans` cache, per revision URL | opening an untiled plan once online |
 | plan tiles | the service worker's tile store, IndexedDB `kp-tiles` (kinds `manifest` + `plan`), per revision | opening a tiled plan once online (the reader fetches the whole pyramid, `lib/planTilePrefetch`) |

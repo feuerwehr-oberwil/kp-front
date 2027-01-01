@@ -6,7 +6,6 @@ import type { MapRef } from 'react-map-gl/maplibre'
 import type { StationObject } from '../../lib/api/stationReference'
 import { cellOf, cellsFor, loadCell, OUTLINE_MIN_ZOOM, ringsAround, useHouses } from '../../lib/karte/outlines'
 import { objectBuildings } from '../../lib/karte/places'
-import { coordOf } from '../../lib/karte/search'
 import type { ObjectOutlines } from '../../lib/karte/selection'
 import type { LngLat } from '../../types'
 
@@ -31,9 +30,7 @@ export function useObjectOutlines(mapRef: RefObject<MapRef | null>, objects: rea
   const outlines = useMemo<ObjectOutlines>(() => {
     const m = new Map<string, NonNullable<ReturnType<typeof objectBuildings>>>()
     for (const o of objects) {
-      const at = coordOf(o)
-      if (!at) continue
-      const b = objectBuildings(o, ringsNear(at))
+      const b = objectBuildings(o, ringsNear)
       if (b) m.set(o.id, b)
     }
     return m

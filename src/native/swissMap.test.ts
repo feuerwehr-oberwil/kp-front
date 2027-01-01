@@ -1,11 +1,13 @@
 // The phone apps' street base in the places that expect picture tiles.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { firstMapStyle } from '../lib/baseRasters'
 import { builtinLayers } from '../data/demoIncident'
 import { adoptSessionConfig } from '../lib/deploymentConfig'
 import { paperBase } from '../lib/krokiPayload'
 import { MAP_MAX_ZOOM, mapMaxZoom } from '../lib/mapView'
 import { predownloadArea } from '../lib/offlineTiles'
 import { pickerBaseStyle } from '../lib/pickerBaseStyle'
+import { vectorBaseLayers } from './swissMap'
 
 vi.mock('../lib/swissMap', () => import('./swissMap'))
 
@@ -18,6 +20,17 @@ it('a station in Switzerland draws swisstopo, one abroad keeps CARTO, under the 
   adoptSessionConfig({ map: { defaultView: { center: [11.58, 48.14] } } })
   expect(street()).toMatchObject({ id: 'base-carto', label: 'Carto', labels: true })
   expect(street().vector).toBeUndefined()
+})
+
+it('a map is born with exactly the layers MapLayers draws, under their ids', () => {
+  for (const night of [false, true]) {
+    const born = firstMapStyle([street()], { isVisible: () => true, online: false, night })
+    expect(Object.keys(born.sources)).toEqual(['s-base-carto'])
+    const drawn = vectorBaseLayers('s-base-carto', 'l-base-carto', night)
+    expect(born.layers.map(({ id }) => id)).toEqual(drawn.map(({ id }) => id))
+    expect(born.layers.map(({ paint }) => paint)).toEqual(drawn.map(({ paint }) => paint))
+  }
+  expect(firstMapStyle([street()], { isVisible: () => false, online: true, night: false }).layers).toEqual([])
 })
 
 it('is sharp at every zoom, in the small maps too, and never goes to paper as pictures', () => {

@@ -63,11 +63,13 @@ function withPlainOutlines(c: StationObjects): StationObjects {
 
 /** The catalogue: fresh when the server answers, the device's copy when it cannot be asked.
  *  Asked with the one this device holds (`?have=`), so an unchanged one costs a line.
- *  A refusal (401/403) still throws — a session that may not read the station must not be shown
- *  yesterday's copy of it. */
-export async function loadStationObjects(): Promise<{ value: StationObjects; source: ReadThroughSource }> {
+ *  `onHeld` gets the device's copy at once, before the server has answered: the map of a signed-in
+ *  station does not wait for the network. A refusal (401/403) throws — the caller then takes the
+ *  copy away again: a session that may not read the station is not shown it. */
+export async function loadStationObjects(onHeld?: (held: StationObjects) => void): Promise<{ value: StationObjects; source: ReadThroughSource }> {
   const r = await readThrough<StationObjects>(OBJECTS_CACHE, async () => {
     const mine = await storedStationObjects()
+    if (mine) onHeld?.(withRetiredKinds(mine))
     const held = mine?.digest ? `&have=${mine.digest}` : ''
     const fresh = await apiGet<StationObjects>(`/api/reference/objects?form=${COMPACT_FORM}${held}`)
     // the same objects still: only the time of asking is new
@@ -185,12 +187,13 @@ export const isOutlineSet = (v: unknown): v is OutlineSet => {
  * A region's outline set — null when there is none: switched off on the server, not asked by the
  * scheduler yet, or offline on a device that never loaded it. Kept on the device like the catalogue
  * (IndexedDB, one entry), and asked with the set it holds (`?have=`), so an unchanged set costs one
- * small answer instead of a megabyte. A refusal (401/403) throws: a session that may not read the
- * station is not shown its copy.
+ * small answer instead of a megabyte. `onHeld` and a refusal: as for the catalogue
+ * (`loadStationObjects`). An unchanged set resolves to the very object `onHeld` got.
  */
-async function loadOutlineSet(path: string, cacheKey: string): Promise<OutlineSet | null> {
+async function loadOutlineSet(path: string, cacheKey: string, onHeld?: (held: OutlineSet) => void): Promise<OutlineSet | null> {
   const held = await idbRead<unknown>(cacheKey)
   const mine = held.ok && isOutlineSet(held.value) ? held.value : null
+  if (mine) onHeld?.(mine)
   let r: OutlineAnswer
   try {
     r = await apiGet<OutlineAnswer>(`${path}?form=${COMPACT_FORM}${mine ? `&have=${encodeURIComponent(mine.fetchedAt)}` : ''}`)
@@ -210,11 +213,11 @@ async function loadOutlineSet(path: string, cacheKey: string): Promise<OutlineSe
 }
 
 /** The underground buildings to draw («Unterirdische Bauten», `UNDERGROUND_WFS=` = off). */
-export const loadUnderground = () => loadOutlineSet('/api/reference/underground', 'kp-front-station-underground')
+export const loadUnderground = (onHeld?: (held: OutlineSet) => void) => loadOutlineSet('/api/reference/underground', 'kp-front-station-underground', onHeld)
 
 /** The region's houses, one cadastral footprint each — what a building tap in the Karte selects
  *  (lib/karte/outlines · useHouses; `HOUSES_WFS=` = off, the Karte then taps OSM outlines). */
-export const loadHouses = () => loadOutlineSet('/api/reference/houses', 'kp-front-station-houses')
+export const loadHouses = (onHeld?: (held: OutlineSet) => void) => loadOutlineSet('/api/reference/houses', 'kp-front-station-houses', onHeld)
 
 /** The area the station has hydrant data for (components/HydrantEdge · backend app/hydrant_edge). */
 export const loadHydrantEdge = () => loadOutlineSet('/api/reference/hydrant-edge', 'kp-front-station-hydrant-edge')

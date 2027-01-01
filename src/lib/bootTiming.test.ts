@@ -85,6 +85,22 @@ describe('reportBoot', () => {
     expect(marks.cap).toBeUndefined()
   })
 
+  const tell = (mark: 'objs' | 'map') => window.dispatchEvent(new Event(mark === 'map' ? 'kp-map-whole' : 'kp-objects-in'))
+  it.each([['objs', 'map'], ['map', 'objs']] as const)('a start on the Karte: %s and %s follow the lift in one late line', async (first, second) => {
+    const { markBoot, reportBoot } = await load()
+    document.body.innerHTML = '<div id="root"><div class="login splash boot-splash"></div></div>'
+    const send = vi.fn()
+    reportBoot(send, 'x')
+    document.getElementById('root')!.innerHTML = '<main></main>'
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    tell(first)
+    expect(send).toHaveBeenCalledOnce()
+    tell(second); markBoot('cover')
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1][0]).toMatchObject({ nav: 'late' })
+    expect(Object.keys(send.mock.calls[1][0].marks)).toEqual([first, second])
+  })
+
   it('a kiosk\'s cold start: the line leaves at the PIN pad, the cover\'s marks follow in a late line', async () => {
     const { markBoot, reportBoot } = await load()
     document.body.innerHTML = '<div id="root"><div class="login splash boot-splash"></div></div>'

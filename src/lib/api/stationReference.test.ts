@@ -89,6 +89,42 @@ describe('loadHouses', () => {
   })
 })
 
+describe('the copy on the device', () => {
+  const OBJECT = { id: 'a', name: 'Schulhaus', kind: 'objekt', plans: [], footprint: null, underground: null }
+  const CATALOGUE = { generatedAt: '2026-12-25T01:00:00Z', digest: 'd1', objects: [OBJECT] }
+  /** a request nobody has answered yet */
+  const asked = () => { let answer!: (v: unknown) => void, refuse!: (e: unknown) => void; apiGet.mockImplementationOnce(() => new Promise((res, rej) => { answer = res; refuse = rej })); return { answer: (v: unknown) => answer(v), refuse: (e: unknown) => refuse(e) } }
+
+  it('is handed over before the server has answered; unchanged, the answer is that very set', async () => {
+    apiGet.mockResolvedValueOnce(answer())
+    await loadHouses()
+    await held('kp-front-station-houses')
+    const server = asked(), onHeld = vi.fn()
+    const loaded = loadHouses(onHeld)
+    await vi.waitFor(() => expect(onHeld).toHaveBeenCalledExactlyOnceWith(SET))
+    server.answer({ enabled: true, fetchedAt: SET.fetchedAt, unchanged: true })
+    expect(await loaded).toBe(onHeld.mock.calls[0][0])
+  })
+
+  it('of the catalogue likewise, and a refusal still throws', async () => {
+    apiGet.mockResolvedValueOnce(CATALOGUE)
+    await loadStationObjects()
+    await held('kp-front-station-objects')
+    const server = asked(), onHeld = vi.fn()
+    const loaded = loadStationObjects(onHeld)
+    await vi.waitFor(() => expect(onHeld).toHaveBeenCalledExactlyOnceWith(CATALOGUE))
+    server.refuse(new ApiError(403, 'link'))
+    await expect(loaded).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it('is not handed over by a device that has none', async () => {
+    apiGet.mockResolvedValueOnce(answer()).mockResolvedValueOnce(CATALOGUE)
+    const onHeld = vi.fn()
+    await loadHouses(onHeld); await loadStationObjects(onHeld)
+    expect(onHeld).not.toHaveBeenCalled()
+  })
+})
+
 describe('the outlines in columns', () => {
   const { plain, compact } = fixture.geometry
 
