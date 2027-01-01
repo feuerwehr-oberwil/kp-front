@@ -11,11 +11,14 @@ import type { BoardAnno, Trupp } from '../types'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
-import { houseInk, houseMarks, storeyDots, type House } from '../lib/house'
-import type { TruppTrail } from '../lib/truppTrails'
+import { houseInk, houseMarks, houseTrail, storeyDots, type House } from '../lib/house'
+import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
+import { truppOut } from '../lib/truppPhase'
+import { shownTeamColor } from '../lib/teamColors'
 import { useHousePictures } from '../lib/useHousePictures'
 import { useHouseStage, type HouseFrom, type HouseInset } from '../lib/useHouseStage'
 import { useNightTheme } from '../lib/useNightTheme'
+import { Icon } from '../lib/icons'
 import { PlanAnno, type PlanAnnoBoard } from './PlanAnno'
 import { Segmented } from './Segmented'
 import s from './BuildingHouse.module.css'
@@ -55,10 +58,12 @@ export function BuildingHouse({ house, annos, trupps, hiddenTrails, ghostTrails,
   const night = useNightTheme()
   const marks = useMemo(() => houseMarks(house, annos), [house, annos])
   const { ink, risers } = useMemo(() => houseInk(house, annos, { hiddenTrails, ghosts: ghostTrails }), [house, annos, hiddenTrails, ghostTrails])
+  const points = useMemo(() => houseTrail(house, annos, { hiddenTrails, ghosts: ghostTrails }), [house, annos, hiddenTrails, ghostTrails])
+  const standing = useMemo(() => [...points.map(({ floor, at }) => ({ floor, at })), ...marks], [points, marks])
   const { pictures, missing } = useHousePictures(house, open)
 
   const { stage, canvas, markLayer, list, room, press } = useHouseStage({
-    house, pictures, marks, ink, risers, open, night, board, inset, phone, sheet: plane(phone), from, resetRef, onTurned, onOpen,
+    house, pictures, marks: standing, ink, risers, open, night, board, inset, phone, sheet: plane(phone), from, resetRef, onTurned, onOpen,
   })
 
   const own: PlanAnnoBoard = useMemo(() => ({
@@ -85,6 +90,14 @@ export function BuildingHouse({ house, annos, trupps, hiddenTrails, ghostTrails,
       <div ref={stage} className={s.stage} data-testid="house" {...press}>
         <canvas ref={canvas} aria-hidden />
         <div ref={markLayer} className={s.marks}>
+          {points.map((p) => (
+            <div key={p.id} className={p.floor === open ? s.near : undefined}>
+              <span className={cx(s.point, p.ghost && 'wb-ghost-trail-dot', trupps.some((t) => t.id === p.anno?.truppId && truppOut(t)) && 'wb-trail-dot raus')}>
+                <span className="wb-trail-mark" style={p.anno && { background: shownTeamColor(p.anno.color) }} />
+              </span>
+              {p.ghost && p.last && <span className={cx('wb-ghost-label', s.ghost)}><Icon id="footprint" />{ghostTrailLabel(p.ghost, appConfig.copy.whiteboard.team, trupps)}</span>}
+            </div>
+          ))}
           {marks.map((m) => (
             <div key={m.id} className={m.floor === open ? s.near : undefined}>
               <PlanAnno a={m.anno} selected={false} grouped={false} networked={false} editing={false} trailShown={false} board={m.anno.kind === 'shape' ? lying : own} />

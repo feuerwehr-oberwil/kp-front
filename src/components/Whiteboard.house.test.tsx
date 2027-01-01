@@ -72,6 +72,14 @@ it('a storey this building does not have: both views show the one that stands op
   expect(loadHiddenFloors('inc')).toEqual([])
 })
 
+it('…and that one stays open while marks arrive on another', async () => {
+  localStorage.setItem('kp.house.inc', '7')
+  const { rerender } = render(board())
+  await screen.findByTestId('house')
+  rerender(board({ annos: [1, 2, 3].map((n) => ({ id: `t${n}`, kind: 'resource', text: `Trupp ${n}`, x: 0.5, y: 0.5, floor: 0 })) }))
+  expect(screen.getByRole('button', { name: /^1\. OG/ }).getAttribute('aria-pressed')).toBe('true')
+})
+
 it('a tool brings the sheets back, and putting it down does not open the house again', async () => {
   render(board())
   await open3D()

@@ -2,7 +2,7 @@ import type { Pt } from './footprint'
 import type { HouseDrawing } from './house'
 import { inkOutline, OUTLINE_SIDE } from './inkOutline'
 import { planRegionUrl } from './pdfRaster'
-import { composeTiles } from './planTileRaster'
+import { composeTiles, tileSides } from './planTileRaster'
 import { planUrl } from './whiteboard'
 
 export interface HousePicture {
@@ -13,6 +13,8 @@ export interface HousePicture {
 
 /** a picture smaller than this shows no walls */
 const COARSEST = 100
+/** a tile that takes longer gives way to a softer one: the storeys wait for each other */
+const TILE_MS = 12_000
 
 const sized = (w: number, h: number) => {
   const canvas = document.createElement('canvas')
@@ -33,27 +35,34 @@ export const freeCanvas = (canvas: HTMLCanvasElement) => { canvas.width = 0; can
  * One storey drawing as a small picture, `side` px at most: from the server's tiles, which the device
  * keeps for offline use (lib/planTilePrefetch) – softer ones where the sharp ones are not all here – or
  * for a sheet without tiles from the PDF, at this size only (lib/pdfRaster). Rejects when this device has
- * neither.
+ * neither, and when `signal` drops it: then it asks for nothing more and holds no pixels.
  */
-export async function housePicture({ url, clip }: Pick<HouseDrawing, 'url' | 'clip'>, side: number): Promise<HousePicture> {
-  const canvas = await fromTiles(planUrl(url), clip, side) ?? await fromPdf(planUrl(url), clip, side)
+export async function housePicture({ url, clip }: Pick<HouseDrawing, 'url' | 'clip'>, side: number, signal: AbortSignal): Promise<HousePicture> {
+  const canvas = await fromTiles(planUrl(url), clip, side, signal) ?? await fromPdf(planUrl(url), clip, side, signal)
   const small = scaled(canvas, canvas.width, canvas.height, OUTLINE_SIDE, { willReadFrequently: true })
   const outline = small.ctx ? inkOutline(small.ctx.getImageData(0, 0, small.canvas.width, small.canvas.height)) : null
   freeCanvas(small.canvas)
   return { canvas, outline }
 }
 
-/** each half size asks for the next coarser level of the pyramid, down to one that is all here */
-async function fromTiles(url: string, clip: HouseDrawing['clip'], side: number): Promise<HTMLCanvasElement | null> {
-  for (let px = side; px >= COARSEST; px /= 2) {
-    try { return await composeTiles(url, clip, px) } catch { /* a tile of this level is not here */ }
+const keepOn = (signal: AbortSignal) => { if (signal.aborted) throw new Error('house closed') }
+
+async function fromTiles(url: string, clip: HouseDrawing['clip'], side: number, signal: AbortSignal): Promise<HTMLCanvasElement | null> {
+  for (const px of await tileSides(url, clip, side, COARSEST)) {
+    keepOn(signal)
+    try { return await composeTiles(url, clip, px, { signal, tileMs: TILE_MS }) } catch { /* a tile of this level is not here */ }
   }
+  keepOn(signal)
   return null
 }
 
-async function fromPdf(url: string, clip: HouseDrawing['clip'], side: number): Promise<HTMLCanvasElement> {
+async function fromPdf(url: string, clip: HouseDrawing['clip'], side: number, signal: AbortSignal): Promise<HTMLCanvasElement> {
+  const render = () => planRegionUrl(url, clip, side * side, side, () => !signal.aborted)
   const img = new Image()
-  img.src = await planRegionUrl(url, clip, side * side, side)
+  // a house closed just before may have dropped the very render this one shares: then it is asked for again
+  img.src = await render().catch((e: unknown) => { if (signal.aborted) throw e; return render() })
+  keepOn(signal)
   await img.decode()
+  keepOn(signal)
   return scaled(img, img.naturalWidth, img.naturalHeight, side).canvas
 }

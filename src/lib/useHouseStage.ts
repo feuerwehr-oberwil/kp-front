@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type R
 import type { LngLat } from '../types'
 import type { Pt } from './footprint'
 import type { GeorefFit } from './georef'
-import { between, cameraFromAbove, houseCamera, HOUSE_TURN, storeyAt, type House, type HouseInk, type HouseMark, type HouseRiser, type HouseStorey } from './house'
-import { outlineOf, paintHouse, placeMarks, type Look } from './housePaint'
+import { between, cameraFromAbove, houseCamera, HOUSE_TURN, storeyAt, type House, type HouseInk, type HouseRiser, type HouseStorey } from './house'
+import { outlineOf, paintHouse, placeMarks, type Look, type Placed } from './housePaint'
 import { freeCanvas, type HousePicture } from './housePicture'
 import { glide, prefersReducedMotion } from './reducedMotion'
 import { useLatest } from './useLatest'
@@ -30,7 +30,8 @@ const RISE_MS = 420, OPEN_MS = 260, WAIT_MS = 300
 export function useHouseStage({ house, pictures, marks, ink, risers, open, night, board, inset, phone, sheet, from, resetRef, onTurned, onOpen }: {
   house: House
   pictures: ReadonlyMap<string, HousePicture>
-  marks: readonly HouseMark[]
+  /** in the order of the mark layer's children */
+  marks: readonly Placed[]
   ink: readonly HouseInk[]
   risers: readonly HouseRiser[]
   open: number

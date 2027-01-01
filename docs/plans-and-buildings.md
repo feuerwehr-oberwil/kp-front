@@ -173,13 +173,14 @@ Trupp form's Ziel bring the sheets back.
 - **The marks are the sheet's own** (`PlanAnno`), on every storey, whichever is open. Lines, areas,
   circles and trails are cut to the storey like on the sheet; a line that climbs gets a dotted riser.
   A mark that points somewhere (a door, a fan) lies in the floor and turns with it; the others stand
-  upright.
+  upright. Every recorded position of a Trupp, and of a removed one, has its dot; the times stay on the
+  sheets.
 - **Coordinates:** tile widths (`onPlane`). One camera for everything: seen from above (`tilt` 1) it is
   the Karte's view, so the house rises from the building's place there (`cameraFromAbove` with
   `stackGroundFit`).
 - **Bounded for old tablets.** One small picture per drawing, all together at most 6 megapixels
-  (`pictureSide`: 24 MB, however many storeys), loaded one after the other, the open storey first. The
-  sheets are not mounted meanwhile, and the pictures go when the house does. Nothing is painted while
+  (`pictureSide`: 24 MB, however many storeys), loaded one after the other, the open storey first; closing
+  the house drops the one it is at. The sheets are not mounted meanwhile, and the pictures go when the house does. Nothing is painted while
   nothing moves. ⚠️ No sharper picture here: to read a plan is the sheet's job.
 - **Offline** it uses the plan tiles the device keeps (`lib/planTilePrefetch`), softer ones where the
   sharp ones are not all there, else the PDF, rendered at this small size only; a storey it has

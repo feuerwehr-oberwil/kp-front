@@ -215,6 +215,21 @@ export interface HouseInk {
 /** where a line leaves one storey and goes on on another */
 export interface HouseRiser { from: { floor: number; at: Pt }; to: { floor: number; at: Pt }; color: string; width: number }
 
+/** a recorded position of a Trupp on its storey; `ghost` = of a removed one, `last` = where its trail ends */
+export interface HousePoint { id: string; floor: number; at: Pt; anno?: BoardAnno; ghost?: TruppTrail; last: boolean }
+
+/** every recorded position on the storey it was recorded on, as the sheet dots them – also a single one,
+ *  which no line (houseInk) shows */
+export function houseTrail(house: House, annos: readonly BoardAnno[], opts: { hiddenTrails?: ReadonlySet<string>; ghosts?: readonly TruppTrail[] }): HousePoint[] {
+  const walked = [
+    ...annos.filter((a) => a.kind === 'resource' && !opts.hiddenTrails?.has(a.id)).map((anno) => ({ id: anno.id, anno, points: anno.trail, floor: anno.floor ?? 0 })),
+    ...(opts.ghosts ?? []).map((ghost) => ({ id: ghost.id, ghost, points: ghost.points, floor: 0 })),
+  ]
+  return walked.flatMap(({ points = [], floor, id, ...of }) => points.map((p, i) => ({
+    ...of, id: `${id}:${i}`, floor: p.floor ?? floor, at: onPlane(house, p.x, p.y), last: i === points.length - 1,
+  }))).filter((p) => house.storeys.some((s) => s.floor === p.floor))
+}
+
 /** a removed Trupp's trail */
 const GHOST_INK = 'gray'
 

@@ -3,7 +3,7 @@ import type { BoardAnno, Trupp } from '../types'
 import type { FloorPackView } from './floorPackBinding'
 import { packBuildingDoc } from './floorPackBinding'
 import {
-  busiestStorey, cameraFromAbove, houseCamera, houseInk, houseMarks, houseOf, onPlane, pictureSide, PICTURE_PIXELS, PICTURE_SIDE,
+  busiestStorey, cameraFromAbove, houseCamera, houseInk, houseMarks, houseTrail, houseOf, onPlane, pictureSide, PICTURE_PIXELS, PICTURE_SIDE,
   project, storeyAt, storeyDots, type HouseStorey,
 } from './house'
 
@@ -96,6 +96,15 @@ describe('the ink', () => {
     expect(houseInk(house, [walked]).ink).toMatchObject([{ floor: 1, dashed: true }])
     expect(houseInk(house, [walked], { hiddenTrails: new Set(['t']) }).ink).toEqual([])
   })
+})
+
+it('every recorded position stands on the storey it was recorded on, also a single one and a removed Trupp’s', () => {
+  const walked: BoardAnno = { ...marks[2], floor: 1, trail: [{ x: 0.1, y: 0.1, t: '12:00', floor: 0 }, { x: 0.2, y: 0.1, t: '12:01' }] }
+  const ghost = { id: 'g', sourceId: 'x', name: 'Trupp 3', createdAt: '', points: [{ x: 0.3, y: 0.3, t: '12:02', floor: 2 }, { x: 0.4, y: 0.3, t: '12:03', floor: 9 }] }
+  const points = houseTrail(house, [walked], { ghosts: [ghost] })
+  expect(points.map((p) => [p.floor, p.ghost?.id, p.last])).toEqual([[0, undefined, false], [1, undefined, true], [2, 'g', false]])
+  expect(points[0].at).toEqual(onPlane(house, 0.1, 0.1))
+  expect(houseTrail(house, [walked], { hiddenTrails: new Set([walked.id]) })).toEqual([])
 })
 
 it('the pictures of a house stay under one budget, however many storeys it has', () => {
