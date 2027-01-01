@@ -344,3 +344,15 @@ async def test_a_follower_learns_which_devices_saved_and_nothing_of_it_is_stored
     assert "devices" not in (await client.get(f"{url}?since=2")).json()
     await save(4, "Tab \ud83d")
     assert (await client.get(f"{url}?since=4")).json()["devices"] == ["Tab"]
+
+
+def test_the_names_of_old_incidents_go(monkeypatch):
+    monkeypatch.setattr(live_wait, "_devices", {})
+    ids = [uuid.uuid4() for _ in range(live_wait._DEVICES_INCIDENTS_KEPT + 1)]
+    for inc in ids[:-1]:
+        live_wait._record_device(inc, 1, "Tablet")
+    live_wait._record_device(ids[0], 2, "Tablet")  # still worked on
+    live_wait._record_device(ids[-1], 1, "Tablet")
+    assert live_wait.devices_between(ids[0], 1, 2) == ["Tablet"]
+    assert live_wait.devices_between(ids[1], 0, 1) is None
+    assert len(live_wait._devices) == live_wait._DEVICES_INCIDENTS_KEPT

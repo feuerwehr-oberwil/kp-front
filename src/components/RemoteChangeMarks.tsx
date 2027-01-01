@@ -6,7 +6,7 @@ import { shownBase } from '../lib/baseRasters'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { effectiveLayer } from '../lib/mapView'
-import { useRemoteChanges, type RemoteChange } from '../lib/remoteChanges'
+import { samePlace, useRemoteChanges, type RemoteChange } from '../lib/remoteChanges'
 import { themeToken } from '../lib/themeToken'
 import { useNetworkLink } from '../lib/useOnline'
 import { inPicture } from '../lib/useRemoteGlide'
@@ -40,8 +40,9 @@ function Marks({ entities, layers, isVisible, items }: Props & { items: readonly
   // the picture on screen: what is in it, and which way the rest lies, follows the hand
   useSyncExternalStore(follow, () => map ? `${map.getBounds()}|${map.getBearing()}` : '')
   const there = useMemo(() => {
-    const there = new Set(entities.filter((e) => isVisible(effectiveLayer(e))).map((e) => e.id))
-    return items.filter((i) => there.has(i.id))
+    const places = new Map(entities.filter((e) => isVisible(effectiveLayer(e))).map((e) => [e.id, e.coord]))
+    // a symbol that stands elsewhere by now was moved on here: the word about its old target goes
+    return items.filter((i) => samePlace(places.get(i.id) ?? [NaN, NaN], i.to))
   }, [entities, isVisible, items])
   if (!map) return null
   // a move from outside the picture to outside it, and a new symbol in it, need no word here

@@ -1372,8 +1372,6 @@ function IncidentWorkspaceView({
     || presentation.follow.kind === 'presenting' || isFollower(presentation.follow), journalOpen, closePage)
   /** the Karte is on screen, alone or beside a page – NOT «no page is open», which is `mode` */
   const mapShown = mode === 'map' || split.beside
-  // what another device moved glides into view; while an Eintrag is written it waits (lib/remoteChanges)
-  useRemoteChangeMode(!mapShown || replayActive ? 'off' : composerOpen ? 'hold' : 'show')
   // «zeigen» on the Lage (flashDrawingId, declared with the undo timeline above): cleared on a timer
   useEffect(() => {
     if (!flashDrawingId) return
@@ -1535,6 +1533,10 @@ function IncidentWorkspaceView({
   // App — that repainted the whole tree every second a Trupp was in the field (battery drain).
   // Declared up here (not with the Atemschutz block) because the sync loop below reads it.
   const [azAlarm, setAzAlarm] = useState<AtemschutzAlarmState>({ peak: 0, urgent: null, severities: {} })
+  // What another device moved glides into view; while an Eintrag is written it waits. Not while a
+  // Trupp is in alarm or in a Notfall: then every symbol stands where it is (lib/remoteChanges).
+  useRemoteChangeMode(!mapShown || replayActive ? 'off'
+    : azAlarm.peak >= 2 || trupps.some(truppInNotfall) ? 'now' : composerOpen ? 'hold' : 'show')
   // which Trupps the Meldeleiste names right now (AtemschutzAlarmMeldungen · onShown) — the TopBar
   // chip steps aside while a row or the board's own badge already says its alarm (T1, 29.09.2026)
   const [azRowsShown, setAzRowsShown] = useState<string[]>([])

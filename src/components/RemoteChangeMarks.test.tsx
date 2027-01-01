@@ -15,13 +15,13 @@ vi.mock('react-map-gl/maplibre', () => ({
   useMap: () => ({ current: { getMap: () => map } }), Layer: () => null,
   Source: ({ children }: { children: ReactNode }) => <>{children}</>, Marker: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
-let now: RemoteChanges = { held: false, items: [] }
-vi.mock('../lib/remoteChanges', () => ({ useRemoteChanges: () => now }))
+let now: RemoteChanges = { held: false, still: false, items: [] }
+vi.mock('../lib/remoteChanges', async (real) => ({ ...(await real<typeof import('../lib/remoteChanges')>()), useRemoteChanges: () => now }))
 afterEach(cleanup)
 
-const show = (items: RemoteChanges['items'], visible = true, held = false) => {
-  now = { held, items }
-  const entities = items.map(({ id, to }) => ({ id, kind: 'symbol', layer: 'taktisch', coord: to }) as unknown as Entity)
+const show = (items: RemoteChanges['items'], visible = true, held = false, stands?: [number, number]) => {
+  now = { held, still: false, items }
+  const entities = items.map(({ id, to }) => ({ id, kind: 'symbol', layer: 'taktisch', coord: stands ?? to }) as unknown as Entity)
   render(<RemoteChangeMarks entities={entities} layers={[]} isVisible={() => visible} />)
 }
 const added = { key: 'k', id: 'n', name: 'Drehleiter', by: 'Telefon EL' }
@@ -30,6 +30,12 @@ it('names a moved symbol and its device, and points to a new one outside the pic
   show([{ ...added, key: 'm', id: 'm', name: 'TLF 1', from: [10, 10], to: [50, 50] }, { ...added, to: [900, 50] }])
   expect(screen.getByText('TLF 1 verschoben').nextSibling?.textContent).toBe('Telefon EL')
   expect(screen.getByText('Neu: Drehleiter').nextSibling?.textContent).toBe('Telefon EL · ausserhalb der Karte')
+})
+
+it('goes when a hand here moved the symbol on', () => {
+  show([{ ...added, from: [10, 10], to: [50, 50] }], true, false, [70, 70])
+  show([{ ...added, to: [900, 50] }], true, false, [50, 50])
+  expect(screen.queryByText(/Drehleiter/)).toBeNull()
 })
 
 it('draws nothing for a move from outside the picture to outside it', () => {

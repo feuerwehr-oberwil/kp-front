@@ -184,6 +184,8 @@ _DEVICE_NAME_MAX = 32
 #: which device saved a revision, by the name it gave itself: a label for the other screens, kept like
 #: `_writes` and lost with the process
 _devices: dict[uuid.UUID, dict[int, str]] = {}
+#: of so many incidents, the ones saved last
+_DEVICES_INCIDENTS_KEPT = 50
 
 
 def record_device_after_commit(db: AsyncSession, incident_id: uuid.UUID, rev: int, device: str | None) -> None:
@@ -197,7 +199,9 @@ def record_device_after_commit(db: AsyncSession, incident_id: uuid.UUID, rev: in
 
 
 def _record_device(incident_id: uuid.UUID, rev: int, name: str) -> None:
-    revs = _devices.setdefault(incident_id, {})
+    revs = _devices[incident_id] = _devices.pop(incident_id, {})  # to the end: saved last
+    while len(_devices) > _DEVICES_INCIDENTS_KEPT:
+        del _devices[next(iter(_devices))]
     revs[rev] = name
     while len(revs) > _WRITES_KEPT:
         del revs[min(revs)]

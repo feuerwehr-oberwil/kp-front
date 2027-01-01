@@ -20,10 +20,12 @@ const C: LngLat = [7.7, 47.7]
 beforeEach(() => { vi.useFakeTimers(); vi.mocked(toast).mockClear() })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
+type Mode = Parameters<typeof useRemoteChangeMode>[0]
+
 /** the Karte with one Marker per id, as MapMarkers wires it */
-function karte(ids: string[], mode: 'show' | 'hold' | 'off' = 'show') {
+function karte(ids: string[], mode: Mode = 'show') {
   const marker = Object.fromEntries(ids.map((id) => [id, vi.fn()]))
-  const hook = renderHook(({ mode, entities }: { mode: 'show' | 'hold' | 'off'; entities: Entity[] }) => {
+  const hook = renderHook(({ mode, entities }: { mode: Mode; entities: Entity[] }) => {
     useRemoteChangeMode(mode)
     const markers = useHeldMarker()
     useRemoteGlide(markers, entities)
@@ -31,7 +33,7 @@ function karte(ids: string[], mode: 'show' | 'hold' | 'off' = 'show') {
   }, { initialProps: { mode, entities: [] as Entity[] } })
   act(() => { for (const id of ids) hook.result.current.markers.refOf(id)({ setLngLat: marker[id] } as unknown as Marker) })
   const place = (id: string): unknown => marker[id].mock.lastCall?.[0]
-  return { ...hook, marker, place, set: (m: typeof mode) => hook.rerender({ mode: m, entities: [] }) }
+  return { ...hook, marker, place, set: (m: Mode) => hook.rerender({ mode: m, entities: [] }) }
 }
 
 describe('what another device moved', () => {
@@ -77,6 +79,34 @@ describe('what another device moved', () => {
     act(() => noteRemoteChanges([at('t', A)], [{ id: 't', entity: t }], undefined))
     act(() => { vi.advanceTimersByTime(1000) })
     expect(k.marker.t).not.toHaveBeenCalled()
+  })
+
+  // nobody may look for a Trupp at an old place: an alarm or a Notfall holds nothing back
+  it('an alarm puts what waits at its own place at once, and holds nothing new', () => {
+    const k = karte(['s', 'u'], 'hold')
+    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined))
+    expect(k.place('s')).toEqual(A)
+    k.set('now')
+    expect(k.place('s')).toEqual(B)
+    act(() => noteRemoteChanges([at('u', A)], [at('u', B)], undefined))
+    expect(k.marker.u).not.toHaveBeenCalled() // drawn at its own place, never seated elsewhere
+    expect(k.result.current.shown.items).toHaveLength(2)
+  })
+
+  it('an alarm ends a glide under way', () => {
+    const k = karte(['s'])
+    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined))
+    act(() => { vi.advanceTimersByTime(200) })
+    k.set('now')
+    expect(k.place('s')).toEqual(B)
+  })
+
+  it('a move that was taken back while it waited is none', () => {
+    const k = karte(['s'], 'hold')
+    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined))
+    act(() => noteRemoteChanges([at('s', B)], [at('s', A)], undefined))
+    k.set('show')
+    expect(k.result.current.shown.items).toEqual([])
   })
 
   it('a hand that takes the symbol ends the glide', () => {

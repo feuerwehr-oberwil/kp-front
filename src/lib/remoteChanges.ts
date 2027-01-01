@@ -6,10 +6,10 @@
 // nothing in this file is saved, synced or undone.
 //
 //   noteRemoteChanges(before, after, by)   the merge, after it has written
-//   useRemoteChangeMode('show' | 'hold' | 'off')   the workspace: may the Karte speak now?
+//   useRemoteChangeMode('show' | 'hold' | 'now' | 'off')   the workspace: may the Karte speak now?
 //   useRemoteChanges()                     the readers on the Karte
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
 import { newId } from './ids'
@@ -37,10 +37,13 @@ export interface RemoteChange {
   from?: LngLat
   to: LngLat
 }
-/** `held`: somebody is writing, so each moved symbol still stands at its `from`. */
-export interface RemoteChanges { held: boolean; items: readonly RemoteChange[] }
+/** `held`: somebody is writing, so each moved symbol still stands at its `from`. `still`: nothing
+ *  glides, each symbol stands at its own place at once. */
+export interface RemoteChanges { held: boolean; still: boolean; items: readonly RemoteChange[] }
 
-const NOTHING: RemoteChanges = { held: false, items: [] }
+const NOTHING = { held: false, items: [] }
+
+export const samePlace = (a: LngLat, b: LngLat) => a[0] === b[0] && a[1] === b[1]
 
 const onlyCourse = (a: Drawing, b: Drawing) =>
   (b.startAttachment || b.endAttachment) && jsonEqual({ ...a, coords: 0 }, { ...b, coords: 0 })
@@ -62,19 +65,20 @@ function remoteChangesOf(before: readonly TacticalObject[], after: readonly Tact
     ids.push(o.id)
     const to = o.entity.coord
     const from = old?.entity?.coord
-    if (!Array.isArray(to) || (from && from[0] === to[0] && from[1] === to[1])) continue
+    if (!Array.isArray(to) || (from && samePlace(from, to))) continue
     changes.push({ id: o.id, name: objectName(o) ?? appConfig.copy.entities.fallbackObjectName, from, to })
   }
   for (const gone of was.values()) if (gone.entity || gone.drawing) ids.push(gone.id)
   return { changes, ids }
 }
 
-let mode: 'show' | 'hold' | 'off' = 'off'
-let shown: RemoteChanges = NOTHING
+type Mode = 'show' | 'hold' | 'now' | 'off'
+let mode: Mode = 'off'
+let shown: RemoteChanges = { ...NOTHING, still: false }
 /** everything that changed while somebody writes, by id, and who did it */
 const waiting = { ids: new Set<string>(), by: new Set<string | undefined>() }
 const listeners = new Set<() => void>()
-const set = (next: RemoteChanges) => { shown = next; listeners.forEach((l) => l()) }
+const set = (next: Omit<RemoteChanges, 'still'>) => { shown = { ...next, still: mode === 'now' }; listeners.forEach((l) => l()) }
 
 /** Show `items`, and take exactly these away again after their time. */
 function show(items: readonly RemoteChange[]) {
@@ -102,7 +106,7 @@ export function noteRemoteChanges(before: readonly TacticalObject[], after: read
 function note(before: readonly TacticalObject[], after: readonly TacticalObject[], by: string | undefined) {
   const { changes, ids } = remoteChangesOf(before, after)
   if (!ids.length) return
-  if (mode === 'show') {
+  if (mode !== 'hold') {
     if (ids.length >= MANY) {
       // what still glides or stands from before may be among them: its way is an old one now
       const left = shown.items.filter((i) => !ids.includes(i.id))
@@ -120,15 +124,17 @@ function note(before: readonly TacticalObject[], after: readonly TacticalObject[
     // moved twice while it waits: one way, from where it still stands; new stays new
     standing.set(c.id, { ...c, from: first ? first.from : c.from, by: first && first.by !== by ? undefined : by, key: newId('rc') })
   }
-  set({ held: true, items: [...standing.values()].filter((i) => there.has(i.id)) })
+  // gone meanwhile, or moved back to where it stands: nothing to tell
+  set({ held: true, items: [...standing.values()].filter((i) => there.has(i.id) && !(i.from && samePlace(i.from, i.to))) })
 }
 
-function setMode(next: typeof mode) {
+function setMode(next: Mode) {
   if (next === mode) return
   const was = mode
   mode = next
   if (next === 'off') { waiting.ids.clear(); waiting.by.clear(); set(NOTHING) }
-  if (was !== 'hold' || next !== 'show') return
+  if (next === 'now') set(shown) // what glides or waits stands at its own place from here on
+  if (was !== 'hold' || next === 'off') return
   const { items } = shown
   const n = waiting.ids.size
   const by = waiting.by.size === 1 ? [...waiting.by][0] : undefined
@@ -137,10 +143,12 @@ function setMode(next: typeof mode) {
 }
 
 /** `show` while the Karte is on screen, `hold` while somebody writes an Eintrag over it, `off`
- *  otherwise: a page without the Karte has nothing to say, and says nothing late. */
-export function useRemoteChangeMode(next: 'show' | 'hold' | 'off'): void {
-  useEffect(() => { setMode(next) }, [next])
-  useEffect(() => () => setMode('off'), [])
+ *  otherwise: a page without the Karte has nothing to say, and says nothing late.
+ *  ⚠️ `now` while a Trupp is in alarm or in a Notfall, whoever writes: nothing waits and nothing
+ *  glides, so nobody looks for a Trupp at an old place. Before the paint that shows the alarm. */
+export function useRemoteChangeMode(next: Mode): void {
+  useLayoutEffect(() => { setMode(next) }, [next])
+  useLayoutEffect(() => () => setMode('off'), [])
 }
 
 export const useRemoteChanges = (): RemoteChanges => useSyncExternalStore(subscribe, () => shown)
