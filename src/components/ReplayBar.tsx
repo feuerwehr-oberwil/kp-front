@@ -135,11 +135,14 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const runningAtOpen = useRef(running)
   const opened = useRef(false)
   /** the pictures asked for, in order, and the latest one that was drawn */
-  const frames = useRef({ asked: 0, drawn: 0 })
-  /** what is still being asked for is drawn no more */
-  const dropFrames = useCallback(() => {
-    frames.current.drawn = Infinity
-    frames.current = { asked: 0, drawn: 0 }
+  const frames = useRef({ asked: 0, drawn: 0, at: NaN })
+  /** What is still being asked for is drawn no more – but for the picture of `next`, where the
+   *  playhead goes: if it stands there already, nothing asks for that one again. */
+  const dropFrames = useCallback((next?: number) => {
+    const order = frames.current
+    if (next === order.at) { order.drawn = order.asked; return }
+    order.drawn = Infinity
+    frames.current = { asked: 0, drawn: 0, at: NaN }
   }, [])
   useEffect(() => {
     let alive = true
@@ -179,7 +182,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
 
   /** A hand sets the playhead. What the old place still asked for would stand there meanwhile. */
   const seek = useCallback((ms: number) => {
-    dropFrames()
+    dropFrames(ms)
     setFilmFrac(bundle && ms >= bundle.endMs ? 1 : null)
     setTMs(ms)
   }, [bundle, dropFrames])
@@ -249,6 +252,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     let alive = true
     const order = frames.current
     const frame = ++order.asked
+    order.at = tMs
     void stateAt(bundle, tMs).then((ws) => {
       if (ws === undefined || frame < order.drawn) return
       order.drawn = frame
@@ -340,7 +344,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const playFilm = () => {
     if (!bundle) return
     const still = prefersReducedMotion()
-    dropFrames()
+    dropFrames(still ? bundle.endMs : bundle.startMs)
     setFilmFrac(still ? 1 : 0)
     setTMs(still ? bundle.endMs : bundle.startMs)
     setPlaying(!still)
@@ -496,7 +500,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
                       style={{ left: `${t.frac * 100}%` }}
                       title={label}
                       aria-label={label}
-                      onClick={(e) => { e.stopPropagation(); setTMs(t.ms); setPlaying(false) }}
+                      onClick={(e) => { e.stopPropagation(); seek(t.ms); setPlaying(false) }}
                     />
                   )
                 })}
