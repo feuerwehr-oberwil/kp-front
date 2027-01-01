@@ -10,6 +10,7 @@ The contract the two client loops rely on:
 """
 
 import asyncio
+import json
 import time
 import uuid
 
@@ -316,3 +317,42 @@ async def test_only_the_newest_revisions_are_vouched_for(client, editor, monkeyp
 
     assert (await client.get(f"/api/incidents/{inc}/workspace?since=1&writer={A}")).status_code == 304
     assert (await client.get(f"/api/incidents/{inc}/workspace?since=0&writer={A}")).status_code == 200
+
+
+async def test_a_follower_learns_which_devices_saved_and_nothing_of_it_is_stored(client, editor):
+    """«Telefon EL» beside a symbol it moved (src/lib/remoteChanges): a label that travels with the
+    answer and never with the blob. One unnamed save in the range, and there is no answer to give."""
+    await _login(client, editor)
+    inc = await _incident(client)
+    url = f"/api/incidents/{inc}/workspace"
+
+    async def save(rev: int, device: str | None) -> None:
+        body = {"workspace": {"n": rev}, "base_rev": rev, **({"device": device} if device else {})}
+        # dumped here: half an emoji stays the escape a browser sends
+        sent = await client.put(url, content=json.dumps(body), headers={"content-type": "application/json"})
+        assert sent.status_code == 200
+
+    await save(0, "Telefon EL")
+    await save(1, "Telefon EL")
+    await save(2, "T" * 40 + "\ud83d")
+    assert (await client.get(f"{url}?since=0")).json()["devices"] == ["Telefon EL", "T" * 32]
+    assert (await client.get(f"{url}?since=1")).json()["devices"] == ["Telefon EL", "T" * 32]
+    assert (await client.get(f"{url}?since=2")).json()["devices"] == ["T" * 32]
+    whole = (await client.get(url)).json()
+    assert "devices" not in whole and whole["workspace"] == {"n": 2}
+    await save(3, None)
+    assert "devices" not in (await client.get(f"{url}?since=2")).json()
+    await save(4, "Tab \ud83d")
+    assert (await client.get(f"{url}?since=4")).json()["devices"] == ["Tab"]
+
+
+def test_the_names_of_old_incidents_go(monkeypatch):
+    monkeypatch.setattr(live_wait, "_devices", {})
+    ids = [uuid.uuid4() for _ in range(live_wait._DEVICES_INCIDENTS_KEPT + 1)]
+    for inc in ids[:-1]:
+        live_wait._record_device(inc, 1, "Tablet")
+    live_wait._record_device(ids[0], 2, "Tablet")  # still worked on
+    live_wait._record_device(ids[-1], 1, "Tablet")
+    assert live_wait.devices_between(ids[0], 1, 2) == ["Tablet"]
+    assert live_wait.devices_between(ids[1], 0, 1) is None
+    assert len(live_wait._devices) == live_wait._DEVICES_INCIDENTS_KEPT

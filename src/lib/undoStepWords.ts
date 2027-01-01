@@ -36,7 +36,7 @@ export function storeStepWords(before: readonly TacticalObject[], after: readonl
 }
 
 /** ⚠️ By the bodies, not the wrapper: the store may rebuild an object around bodies it kept. */
-function sameBody(a: TacticalObject, b: TacticalObject): boolean {
+export function sameBody(a: TacticalObject, b: TacticalObject): boolean {
   return a === b || (a.entity === b.entity && a.drawing === b.drawing && a.sheet?.anno === b.sheet?.anno && a.sheet?.planId === b.sheet?.planId)
 }
 
@@ -48,7 +48,7 @@ function moved(a: TacticalObject, b: TacticalObject): boolean {
 }
 
 /** The name the Verlauf would give it; a Notiz is «Notiz» (its text would be the sentence). */
-function objectName(o: TacticalObject): string | null {
+export function objectName(o: TacticalObject): string | null {
   if (o.drawing) return drawingLogName(o.drawing)
   const body = o.entity ?? o.sheet?.anno
   if (!body) return null

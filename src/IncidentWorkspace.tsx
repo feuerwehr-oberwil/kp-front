@@ -122,6 +122,7 @@ import { endZielPick, useZielPick } from './lib/zielPick'
 import { ZielPickBar } from './components/ZielPickBar'
 import { FabEntry } from './components/FabEntry'
 import { FabLocate } from './components/FabLocate'
+import { useRemoteChangeMode } from './lib/remoteChanges'
 import { useFloatRowPlacement } from './lib/floatRow'
 import { prefetchOutlines } from './components/OsmOutline'
 import {
@@ -1537,6 +1538,8 @@ function IncidentWorkspaceView({
   // App — that repainted the whole tree every second a Trupp was in the field (battery drain).
   // Declared up here (not with the Atemschutz block) because the sync loop below reads it.
   const [azAlarm, setAzAlarm] = useState<AtemschutzAlarmState>({ peak: 0, urgent: null, severities: {} })
+  // what another device moved glides into view; while an Eintrag is written it waits
+  useRemoteChangeMode(covered || !mapShown || replayActive ? 'off' : composerOpen ? 'hold' : 'show')
   // which Trupps the Meldeleiste names right now (AtemschutzAlarmMeldungen · onShown) — the TopBar
   // chip steps aside while a row or the board's own badge already says its alarm (T1, 29.09.2026)
   const [azRowsShown, setAzRowsShown] = useState<string[]>([])

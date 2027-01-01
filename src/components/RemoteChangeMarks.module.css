@@ -1,0 +1,25 @@
+/* What another device moved (RemoteChangeMarks.tsx): the ring at the old place, the name at the new
+   one, and the hint at the edge for a symbol outside the picture. */
+.ring { display: block; box-sizing: border-box; width: 26px; height: 26px; border: 1.5px dashed var(--ink-dim); border-radius: 50%; }
+.photo { border-color: #fff; }
+.tag { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 240px; padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-xs); background: var(--label-bg); color: var(--ink); box-shadow: var(--label-plate);
+  font: var(--fw-medium) var(--fs-1)/1.3 var(--body); }
+.words { display: grid; min-width: 0; }
+.words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.words > span { color: var(--ink-dim); }
+
+/* the room the rails and the bars leave: a hint stands at its edge, beside where the symbol lies */
+.edges { --l: calc(var(--rail-w) + 28px); --r: calc(var(--vrail-w, 60px) + 28px);
+  --t: var(--rail-top); --b: calc(var(--view-bar-reserve, 76px) + var(--sp-2));
+  position: absolute; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; }
+.edge { position: absolute; width: max-content; max-width: 300px; transform: translate(var(--side), -50%);
+  left: clamp(var(--l), var(--x), 100% - var(--r));
+  /* several stand one above the other, so none covers another */
+  top: calc(clamp(var(--t) + 24px, var(--y), 100% - var(--b) - 24px - (var(--of) - 1) * 52px) + var(--nth) * 52px); }
+.arrow { display: grid; flex: none; }
+.arrow svg { width: 18px; height: 18px; }
+@media (--phone) {
+  /* …on a phone also «Standort», which stands above the floating row */
+  .edges { --l: 8px; --r: 8px; --t: var(--msg-top); --b: calc(var(--msg-lane-bottom) + var(--line-h) + 2 * var(--float-gap)); }
+}

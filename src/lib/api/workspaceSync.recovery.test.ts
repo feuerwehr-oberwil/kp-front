@@ -644,7 +644,7 @@ it('uses the view at merge time when a later edit undoes an addition made during
     const sent = put.mock.calls[2][1].cameraViews
     expect(sent).toHaveLength(3)
     expect(sent).toEqual(expect.arrayContaining([local, latest, remote]))
-    expect(apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cameraViews: sent }), 9)
+    expect(apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cameraViews: sent }), 9, null)
     expect(merged).toHaveBeenCalledTimes(1)
     expect(sync.syncStatus).toBe('synced')
   } finally { sync.dispose() }

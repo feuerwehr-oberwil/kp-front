@@ -392,6 +392,9 @@ class WorkspaceRead(WorkspaceOut):
     changes: list[list[list[Any]]] | None = None
     #: With `changes`: the check of the whole blob they lead to (workspace_changes · check_of).
     check: str | None = None
+    #: The names of the devices that saved since the caller's revision (WorkspacePut.device), for
+    #: «Telefon EL» beside a symbol they moved. Left out when one of them is not known. Never stored.
+    devices: list[str] | None = None
 
 
 #: Colours a saved drawing may carry.
@@ -530,6 +533,9 @@ class WorkspacePut(BaseModel):
     #: the audit event of the save, so a device that got no answer can ask whether the save landed
     #: (get_workspace · `after`). Absent (an older client, capture) → no id is kept.
     save: str | None = None
+    #: The name of the saving device («Tablet 2», src/lib/deviceName). It goes to the devices that
+    #: follow this save and is never stored (live_wait · record_device_after_commit).
+    device: str | None = None
 
     @model_validator(mode="after")
     def _validate_workspace(self) -> "WorkspacePut":
@@ -551,6 +557,8 @@ class WorkspaceChangesPut(BaseModel):
     edited_at: datetime | None = None
     #: see WorkspacePut.save
     save: str | None = None
+    #: see WorkspacePut.device
+    device: str | None = None
 
 
 #: A wide-open workspace holds hundreds of objects; the Atemschutz roster of one Einsatz is a

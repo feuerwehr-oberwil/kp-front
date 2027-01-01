@@ -160,6 +160,15 @@ export const commonCopy = {
     changed: '{name} geändert',
     saved: 'gespeichert',
   },
+  /** Was ein anderes Gerät auf der Karte tat, ein paar Sekunden lang (lib/remoteChanges): ab fünf
+   *  Änderungen eine Zeile, `added` und `outside` am Rand, wo das Symbol nicht im Bild ist. Ein
+   *  verschobenes heisst wie im ↶ (`undoStep.moved`). `device` ist der Name des Geräts. */
+  remoteChanges: {
+    many: '{n} Änderungen',
+    manyBy: '{n} Änderungen · {device}',
+    added: 'Neu: {name}',
+    outside: 'ausserhalb der Karte',
+  },
   // THE time of day as a value (lib/format · timeOfDay): «22:10 Uhr». A time of day ends on «Uhr»,
   // a duration never – «00:15» was read as the Einsatz clock's «5:00» (owner pick UX journeys
   // B2·43, 25.11.2026; docs/copy-and-wording.md). A template that frames the time itself says

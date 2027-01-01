@@ -55,6 +55,7 @@ import { routeMapClick } from './mapClick'
 import { VIEWER_TACTICAL, type MapViewProps } from './mapViewProps'
 import { LineMarker } from './LineMarker'
 import { MapMarkers } from './MapMarkers'
+import { RemoteChangeMarks } from './RemoteChangeMarks'
 import { LinePumpMarkers, RelayPumpMarkers } from './RelayPumpMarkers'
 import { ChartCursorMarker } from './ChartCursorMarker'
 import { MapLayers } from './MapLayers'
@@ -2421,6 +2422,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         hiddenTrails={hiddenTrails}
         onToggleTrail={toggleTrail}
       />
+      {mapReady && !georefOn && <RemoteChangeMarks entities={entities} layers={layers} isVisible={isVisible} />}
 
       {/* The weather radar (lazy). LAST in the tree on purpose: its layer names `beforeId` (the
           first drawings layer, WeatherLayer · WEATHER_RADAR_BEFORE), which has to exist when it

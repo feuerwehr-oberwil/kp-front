@@ -454,8 +454,9 @@ export class WorkspaceSync {
   private retryCount = 0
   /** Registered by the live view to apply a merged/authoritative workspace IN PLACE (no
    *  remount), so an auto-merged conflict surfaces the other device's edits smoothly. Falls
-   *  back to onServerWorkspace (a remount) when unset. */
-  onApplyMerged?: (ws: Workspace, rev: number) => void
+   *  back to onServerWorkspace (a remount) when unset. `devices`: it brings other devices' saves,
+   *  by these names (null: not known); left out, it is this device's own recovery or a takeover. */
+  onApplyMerged?: (ws: Workspace, rev: number, devices?: readonly string[] | null) => void
   /** This engine's id on every save it makes and on its live follow (api/workspace ·
    *  pollWorkspaceSince): the server answers a range of revisions that is nothing but this
    *  engine's own saves without the blob, instead of handing back what was just sent.
@@ -856,10 +857,10 @@ export class WorkspaceSync {
 
   /** Hand a merged state to the live view (in place, else the remount fallback) and remember it
    *  as what the view now holds. */
-  private handToView(ws: Workspace, rev: number) {
+  private handToView(ws: Workspace, rev: number, devices?: readonly string[] | null) {
     this.pendingViewMerge = null
     this.viewState = ws
-    if (this.onApplyMerged) this.onApplyMerged(ws, rev)
+    if (this.onApplyMerged) this.onApplyMerged(ws, rev, devices)
     else this.opts.onServerWorkspace?.(ws, rev)
   }
 
@@ -1524,10 +1525,12 @@ export class WorkspaceSync {
   // «Jetzt synchronisieren» appear and the edits stay dirty in the cache.
   private async resolveConflict(): Promise<boolean> {
     const mine0 = this.entry.workspace
+    /** whose saves this merge brought, for the view alone (api/workspace · savedBy) */
+    let devices: string[] | null = []
     const showPendingMerge = () => {
       if (!this.pendingViewMerge || !this.sessionActive) return
       this.reportRenumbered(this.viewState, this.entry.workspace)
-      this.handToView(this.entry.workspace, this.entry.baseRev)
+      this.handToView(this.entry.workspace, this.entry.baseRev, devices)
     }
     for (let attempt = 0; attempt < CONFLICT_ATTEMPTS; attempt++) {
       // a RE-merge (another device landed during ours) waits a jittered moment first — see
@@ -1540,6 +1543,7 @@ export class WorkspaceSync {
       try {
         const server = await this.readFor(this.entry)
         if (!this.sessionActive) return false
+        devices = devices && server.devices ? [...new Set([...devices, ...server.devices])] : null
         const merged = this.mergeReporting(this.ancestorOf(this.entry, server.next_save), this.entry.workspace, server.workspace ?? {})
         this.pendingViewMerge = { view: this.viewState, merged }
         this.entry = { ...this.entry, workspace: merged, base: server.workspace ?? {}, baseRev: server.workspace_rev, dirty: true }
@@ -1579,7 +1583,7 @@ export class WorkspaceSync {
         // that one only, and the re-base above may have renumbered it (review of #228).
         this.reportRenumbered(mine0, this.entry.workspace)
         this.reportRenumbered(this.viewState, this.entry.workspace)
-        this.handToView(this.entry.workspace, workspace_rev)
+        this.handToView(this.entry.workspace, workspace_rev, devices)
         this.opts.onMerged?.()
         return true
       } catch (e) {

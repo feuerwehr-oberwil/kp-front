@@ -9,7 +9,7 @@ type Keys =
   | 'exerciseInitial' | 'keepPlacing' | 'delete' | 'remove' | 'undo' | 'redo' | 'undoNamed'
   | 'redoNamed' | 'undoLost' | 'removedToast' | 'undoDomains' | 'undoSurfaces' | 'undoTopDropped'
   | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort' | 'filterNoHits'
-  | 'filterStrip' | 'undoStep'
+  | 'filterStrip' | 'undoStep' | 'remoteChanges'
   | 'filterStrip' | 'timeOfDay' | 'roles'
 
 export const commonCopy: Localizable<Pick<Copy, Keys>> = {
@@ -76,6 +76,12 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
     moved: '{name} moved',
     changed: '{name} changed',
     saved: 'saved',
+  },
+  remoteChanges: {
+    many: '{n} changes',
+    manyBy: '{n} changes · {device}',
+    added: 'New: {name}',
+    outside: 'outside the map',
   },
   timeOfDay: '{time}',
   roles: { viewer: 'Viewer', editor: 'Editor', el: 'Incident commander' },
