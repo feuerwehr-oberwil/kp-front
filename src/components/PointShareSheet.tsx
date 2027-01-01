@@ -6,6 +6,7 @@ import { canShareLink, shareText } from '../lib/shareLink'
 import { pointMessage } from '../lib/sharePoint'
 import type { Drawing, Entity, LayerDef, LngLat } from '../types'
 import { Button } from './Button'
+import { ClearableInput } from './ClearableInput'
 import MiniKarte from './MiniKarte'
 import s from './PointShareSheet.module.css'
 
@@ -54,7 +55,7 @@ export function PointShareSheet({ at, layers, onClose }: { at: LngLat; layers: L
         <div className={`pick-reticle ${s.point}`} />
       </div>
       <label className="ip-field"><span>{C.pointShareName}</span>
-        <input value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        <ClearableInput value={name} maxLength={80} autoComplete="off" onChange={setName} />
       </label>
       <div className="ip-field"><span>{C.pointShareMessage}</span>
         <p ref={message} className={s.message}>{text}</p>

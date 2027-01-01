@@ -49,6 +49,17 @@ describe('«Punkt teilen»', () => {
     await screen.findByText(appConfig.copy.preflight.shareCopied)
   })
 
+  it('marks the message for a copy by hand where the clipboard is closed', async () => {
+    const mark = vi.spyOn(Selection.prototype, 'selectAllChildren')
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: async () => { throw new Error('closed') } } }))
+    draw('set')
+    fireEvent.click(screen.getByText(C.pointShare))
+    fireEvent.click(await screen.findByText(C.pointShareCopy))
+    await screen.findByText(C.pointShareCopyFailed)
+    expect((mark.mock.calls[0][0] as Element).textContent).toBe(POINT)
+    mark.mockRestore()
+  })
+
   it('does not call a name «Kopiert» that came while the clipboard was still writing', async () => {
     let written = () => {}
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: () => new Promise<void>((done) => { written = done }) } }))
