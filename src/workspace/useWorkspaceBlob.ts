@@ -262,7 +262,7 @@ export function useWorkspaceBlob({
     handed.current = { slices: held }
     pulled.current = { slices: held, objects: next.objects, timeline: next.timeline }
     // ⚠️ last: what the Karte says about it is only ever shown, and the merge is whole without it
-    if (remote) noteRemoteChanges(before, next.objects, remote.by)
+    if (remote) noteRemoteChanges(before, next.objects, remote.by, next.trupps ?? [])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incidentMeta.id, incidentMeta.type])
 

@@ -112,7 +112,7 @@ import { reportBeforeNachtrag } from './lib/reportNachtrag'
 import { useRenderStorm } from './lib/useRenderStorm'
 import { OverdueTruppsContext } from './lib/dueTrupps'
 import { AtemschutzAlarmHost } from './lib/useAtemschutzAlarm'
-import { truppInNotfall, truppLogName, truppStillRegistered, type AtemschutzAlarmState, type CrewSlot } from './lib/atemschutz'
+import { peakAtemschutzAlarm, truppInNotfall, truppLogName, truppStillRegistered, type AtemschutzAlarmState, type CrewSlot } from './lib/atemschutz'
 import { freshNotfallKeys, notfallTerms } from './lib/notfall'
 import { GeorefModeBars } from './components/GeorefMode'
 import { georefDispatch, setGeorefOpenDroppedHandler, useGeorefMode, useGeorefSurfaceBridge } from './lib/georefMode'
@@ -1535,8 +1535,12 @@ function IncidentWorkspaceView({
   const [azAlarm, setAzAlarm] = useState<AtemschutzAlarmState>({ peak: 0, urgent: null, severities: {} })
   // What another device moved glides into view; while an Eintrag is written it waits. Not while a
   // Trupp is in alarm or in a Notfall: then every symbol stands where it is (lib/remoteChanges).
+  const inAlarm = useCallback((list: readonly Trupp[]) => running && peakAtemschutzAlarm(
+    list.filter((t) => !t.removedAt), serverNow(), azIntervalMin, azGraceSec, doctrine.alarmBar, doctrine.alarmBarRueckzug,
+  ).peak >= 2, [running, azIntervalMin, azGraceSec, doctrine.alarmBar, doctrine.alarmBarRueckzug])
+  const truppsInAlarm = useMemo(() => inAlarm(allTrupps), [inAlarm, allTrupps])
   useRemoteChangeMode(!mapShown || replayActive ? 'off'
-    : azAlarm.peak >= 2 || trupps.some(truppInNotfall) ? 'now' : composerOpen ? 'hold' : 'show')
+    : truppsInAlarm || azAlarm.peak >= 2 ? 'now' : composerOpen ? 'hold' : 'show', inAlarm)
   // which Trupps the Meldeleiste names right now (AtemschutzAlarmMeldungen · onShown) — the TopBar
   // chip steps aside while a row or the board's own badge already says its alarm (T1, 29.09.2026)
   const [azRowsShown, setAzRowsShown] = useState<string[]>([])

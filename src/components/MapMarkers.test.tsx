@@ -450,7 +450,7 @@ describe('a held marker in the hand', () => {
     const going = mk.at
     const from: LngLat = [going[0] - 30, going[1]]
     const object = (coord: LngLat) => ({ id: 's1', entity: { id: 's1', kind: 'symbol', coord } }) as unknown as TacticalObject
-    renderHook(() => useRemoteChangeMode('hold'))
+    renderHook(() => useRemoteChangeMode('hold', () => false))
     act(() => noteRemoteChanges([object(from)], [object(going)], undefined))
     expect(mk.at).toEqual(from)
     press(container, 40)

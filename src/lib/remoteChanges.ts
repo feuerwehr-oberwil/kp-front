@@ -5,7 +5,7 @@
 // marker is DRAWN (lib/useRemoteGlide); it never delays, drops or changes the merged data, and
 // nothing in this file is saved, synced or undone.
 //
-//   noteRemoteChanges(before, after, by)   the merge, after it has written
+//   noteRemoteChanges(before, after, by, trupps)   the merge, after it has written
 //   useRemoteChangeMode('show' | 'hold' | 'now' | 'off')   the workspace: may the Karte speak now?
 //   useRemoteChanges()                     the readers on the Karte
 
@@ -17,7 +17,7 @@ import { jsonEqual } from './jsonEqual'
 import type { TacticalObject } from './tacticalObjects'
 import { toast } from './ui'
 import { objectName, sameBody } from './undoStepWords'
-import type { Drawing, LngLat } from '../types'
+import type { Drawing, LngLat, Trupp } from '../types'
 
 /** From this many changes at once one line says it, and nothing glides. */
 const MANY = 5
@@ -74,6 +74,8 @@ function remoteChangesOf(before: readonly TacticalObject[], after: readonly Tact
 
 type Mode = 'show' | 'hold' | 'now' | 'off'
 let mode: Mode = 'off'
+/** Is one of these Trupps in alarm or in a Notfall? The workspace's rule (useRemoteChangeMode). */
+let inAlarm: (trupps: readonly Trupp[]) => boolean = () => false
 let shown: RemoteChanges = { ...NOTHING, still: false }
 /** everything that changed while somebody writes, by id, and who did it */
 const waiting = { ids: new Set<string>(), by: new Set<string | undefined>() }
@@ -97,10 +99,14 @@ function sayMany(n: number, by: string | undefined) {
 }
 
 /** The merge wrote `after` over `before`. `by`: the device whose saves it brought, when known. Never
- *  throws: an object it cannot read costs the glide, not the pull. */
-export function noteRemoteChanges(before: readonly TacticalObject[], after: readonly TacticalObject[], by: string | undefined): void {
+ *  throws: an object it cannot read costs the glide, not the pull. ⚠️ `trupps` are the merged ones: an
+ *  alarm that comes with the move counts before the workspace has drawn it. */
+export function noteRemoteChanges(before: readonly TacticalObject[], after: readonly TacticalObject[], by: string | undefined, trupps: readonly Trupp[] = []): void {
   if (mode === 'off') return
-  try { note(before, after, by) } catch { set(NOTHING) }
+  try {
+    if (inAlarm(trupps)) setMode('now')
+    note(before, after, by)
+  } catch { set(NOTHING) }
 }
 
 function note(before: readonly TacticalObject[], after: readonly TacticalObject[], by: string | undefined) {
@@ -146,7 +152,8 @@ function setMode(next: Mode) {
  *  otherwise: a page without the Karte has nothing to say, and says nothing late.
  *  ⚠️ `now` while a Trupp is in alarm or in a Notfall, whoever writes: nothing waits and nothing
  *  glides, so nobody looks for a Trupp at an old place. Before the paint that shows the alarm. */
-export function useRemoteChangeMode(next: Mode): void {
+export function useRemoteChangeMode(next: Mode, alarmed: typeof inAlarm): void {
+  useLayoutEffect(() => { inAlarm = alarmed }, [alarmed])
   useLayoutEffect(() => { setMode(next) }, [next])
   useLayoutEffect(() => () => setMode('off'), [])
 }

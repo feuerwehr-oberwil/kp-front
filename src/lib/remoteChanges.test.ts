@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type { Marker } from 'maplibre-gl'
-import type { Entity, LngLat } from '../types'
+import type { Entity, LngLat, Trupp } from '../types'
+import { truppInNotfall } from './atemschutz'
 import type { TacticalObject } from './tacticalObjects'
 import { noteRemoteChanges, useRemoteChangeMode, useRemoteChanges } from './remoteChanges'
 import { useHeldMarker } from './useHeldMarker'
@@ -21,12 +22,13 @@ beforeEach(() => { vi.useFakeTimers(); vi.mocked(toast).mockClear() })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 type Mode = Parameters<typeof useRemoteChangeMode>[0]
+const anyNotfall = (trupps: readonly Trupp[]) => trupps.some(truppInNotfall)
 
 /** the Karte with one Marker per id, as MapMarkers wires it */
 function karte(ids: string[], mode: Mode = 'show') {
   const marker = Object.fromEntries(ids.map((id) => [id, vi.fn()]))
   const hook = renderHook(({ mode, entities }: { mode: Mode; entities: Entity[] }) => {
-    useRemoteChangeMode(mode)
+    useRemoteChangeMode(mode, anyNotfall)
     const markers = useHeldMarker()
     useRemoteGlide(markers, entities)
     return { markers, shown: useRemoteChanges() }
@@ -91,6 +93,15 @@ describe('what another device moved', () => {
     act(() => noteRemoteChanges([at('u', A)], [at('u', B)], undefined))
     expect(k.marker.u).not.toHaveBeenCalled() // drawn at its own place, never seated elsewhere
     expect(k.result.current.shown.items).toHaveLength(2)
+  })
+
+  // the merge speaks before the workspace has drawn its Trupps: the alarm must count already
+  it.each(['show', 'hold'] as const)('a merge that brings an alarm and a move together never shows the old place (%s)', (mode) => {
+    const k = karte(['s'], mode)
+    const alarmed = [{ id: 't1', notfallAt: '2026-12-31T20:00:00Z' } as Trupp]
+    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined, alarmed))
+    expect(k.marker.s).not.toHaveBeenCalled()
+    expect(k.result.current.shown.held).toBe(false)
   })
 
   it('an alarm ends a glide under way', () => {
