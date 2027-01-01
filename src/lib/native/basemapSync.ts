@@ -46,9 +46,10 @@ export async function heldMaps(known: ReadonlyMap<string, unknown> = new Map()):
   const wanted = maps().filter(({ layer }) => !known.has(layer))
   const kept = wanted.length ? await idbRead<Held>(HELD_KEY) : null
   if (!kept?.ok) return out
-  const stored = kept.value ? await tileUrls('station') : []
-  if (!stored) return out
-  const tiles = new Set(stored)
+  // an Einsatz saved for offline can take a tile over as its own (lib/tileStore): it still is on the device
+  const [own, map] = kept.value ? await Promise.all([tileUrls('station'), tileUrls('map')]) : [[], []]
+  if (!own || !map) return out
+  const tiles = new Set([...own, ...map])
   for (const { id, layer } of wanted) {
     const urls = kept.value?.[id]?.urls
     if (urls) out.set(layer, urls.every((url) => tiles.has(url)) ? 'held' : 'missing')

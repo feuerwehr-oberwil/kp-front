@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import type { LayerDef } from '../types'
 import { useHeldLayers } from './useHeldLayers'
 
-const phone = vi.hoisted(() => ({ native: true, asked: vi.fn(async (rows: [string, string | null][]) => new Map(rows.map(([id]) => [id, 'held']))) }))
+const phone = vi.hoisted(() => ({ native: true, asked: vi.fn(async (rows: [string, string | null][], _known?: ReadonlyMap<string, string>) => new Map(rows.map(([id]) => [id, 'held']))) }))
 vi.mock('./nativePlatform', () => ({ isNativeApp: () => phone.native }))
 vi.mock('./native/heldLayers', () => ({ heldLayers: phone.asked }))
 
@@ -21,6 +21,10 @@ it('reads the store when it opens, not again for a toggle, and sees a download t
   expect(phone.asked).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(3_000)
   await waitFor(() => expect(result.current.get('hydranten')).toBe('held'))
+  rerender({ open: false, on: false })
+  rerender({ open: true, on: false })
+  await waitFor(() => expect(result.current.get('hydranten')).toBe('held'))
+  expect(phone.asked).toHaveBeenLastCalledWith([['hydranten', '/api/reference/geo:hydranten']], new Map())
   unmount()
   vi.useRealTimers()
 })

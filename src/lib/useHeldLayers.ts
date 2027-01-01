@@ -14,6 +14,8 @@ const LOOK_AGAIN_MS = 3_000
  *  every LOOK_AGAIN_MS and at once when a layer's own load ends. Empty in a browser and until the store has answered. */
 export function useHeldLayers(open: boolean, layers: readonly LayerDef[]): Held {
   const [held, setHeld] = useState<Held>(() => new Map())
+  // each opening looks at everything again: the phone can have dropped a copy since
+  if (!open && held.size) setHeld(new Map())
   const heldRef = useLatest(held)
   const loads = useLayerData()
   // by value: a progress step or a toggle is a new list, and asks nothing again
