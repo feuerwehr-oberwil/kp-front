@@ -226,6 +226,8 @@
    (13-incident: 36px, grey, the 44px pad of 02-base); this only takes it out of the glass's
    click-through. */
 .cr-x { pointer-events: auto; }
+/* «Punkt teilen» on a locked point, over both columns */
+.cr-share { grid-column: 1 / -1; margin: var(--sp-2) 4px 0 0; pointer-events: auto; }
 
 /* locked coordinate reticle on the map */
 .pick-reticle { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--blue);

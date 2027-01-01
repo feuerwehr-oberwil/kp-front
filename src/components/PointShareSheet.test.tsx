@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MapControls, type MapControlsProps } from '../workspace/MapControls'
+import { appConfig } from '../config/appConfig'
+import { liveValue } from '../lib/liveValue'
+import type { LngLat, MapCamera } from '../types'
+
+vi.mock('./MiniKarte', () => ({ default: () => null }))
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const C = appConfig.copy.nav
+const at: LngLat = [7.57042, 47.50756]
+const camera = liveValue<MapCamera>({ bearing: 0, center: at, zoom: 17 })
+const draw = (mode: 'aim' | 'set') => render(<MapControls {...({
+  mapUI: true, mapUtility: false, isPhone: false, displayWeather: null, replayActive: false, panel: null, camera, layers: [],
+  coord: { mode, picked: at, aim: liveValue<LngLat | null>(null), setMode: () => {} },
+  georefMode: { planId: null }, buildingInfo: null, buildingFirst: { autoOpen: false, markRead: () => {} },
+  weather: { on: false }, readings: null, persons: null,
+} as unknown as MapControlsProps)} />)
+const POINT = "LV95 2'609'929 / 1'261'876\nhttps://map.geo.admin.ch/#/map?center=2609929,1261876&z=10&crosshair=marker"
+
+describe('«Punkt teilen»', () => {
+  it('waits for a locked point', () => {
+    draw('aim')
+    expect(screen.queryByText(C.pointShare)).toBeNull()
+  })
+
+  it('hands the device the name, the coordinates and the map link, and nothing else', async () => {
+    const share = vi.fn(async () => {})
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { share }))
+    draw('set')
+    fireEvent.click(screen.getByText(C.pointShare))
+    fireEvent.change(await screen.findByLabelText(C.pointShareName), { target: { value: ' Treffpunkt ' } })
+    expect(share).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText(appConfig.copy.preflight.shareSend))
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ text: `Treffpunkt\n${POINT}` }))
+  })
+
+  it('copies the same text without a name, where the browser has no share sheet', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }))
+    draw('set')
+    fireEvent.click(screen.getByText(C.pointShare))
+    expect(screen.queryByText(appConfig.copy.preflight.shareSend)).toBeNull()
+    fireEvent.click(await screen.findByText(C.pointShareCopy))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(POINT))
+    await screen.findByText(appConfig.copy.preflight.shareCopied)
+  })
+})

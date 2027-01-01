@@ -11,7 +11,7 @@ export function besideChips(centre: number, width: number, chipsRight: number, l
   return centre + width / 2 + over + GAP <= limit ? { shift: Math.ceil(over), raise: false } : { shift: 0, raise: true }
 }
 
-/** Keeps the action bar of a selection (SelectionBar, TwinTeamPill's dock) off the chip row, from
+/** Keeps the action bar of a selection (SelectionBar, TwinTeamPill's dock) and the Koordinaten card off the chip row, from
  *  tablet width up: writes `--beside-x`, or `data-raised` and `--beside-y`, on the bar (11-measure.css). On the DOM,
  *  not as state: the answer needs the layout of both. A phone has the chips step aside instead. */
 export function useBesideChips(bar: RefObject<HTMLElement | null>, key: unknown = null) {
