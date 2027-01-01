@@ -60,9 +60,7 @@ const open = () => {
 }
 const follows = () => screen.getByRole('group', { name: P.framingFollows }).querySelector('[aria-pressed="true"], [aria-checked="true"]')?.textContent
 const print = async () => {
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
-  const ask = screen.queryByRole('alertdialog')
-  if (ask) await act(async () => { fireEvent.click([...ask.querySelectorAll('button')].find((b) => b.textContent === P.pdfFull)!) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfNext })) })
   await vi.waitFor(() => expect(downloadDirectReportPdf).toHaveBeenCalled())
 }
 beforeEach(() => { blob = { summary: 'Gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-12-25T04:00:00.000Z', kontaktpersonNone: true, rueckmeldungNone: true } })

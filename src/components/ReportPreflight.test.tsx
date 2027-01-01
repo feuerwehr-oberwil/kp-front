@@ -86,17 +86,37 @@ describe('ReportPreflight · the PDF with missing Mindestangaben', () => {
   })
 
   it('explains the PDF needs a connection and enables it on reconnect', async () => {
-    render(<ReportPreflight incident={incident} reportMeta={{}} events={[]}
-      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} />)
+    render(<><Overlays /><ReportPreflight incident={incident} reportMeta={{}} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} /></>)
     try {
       await act(async () => { window.dispatchEvent(new Event('offline')) })
       const button = screen.getByRole<HTMLButtonElement>('button', { name: P.pdfOffline })
-      expect(button.disabled).toBe(true)
+      expect(button.getAttribute('aria-disabled')).toBe('true')
       expect(button.textContent).toContain(P.pdfOfflineShort)
+      // the button says why; a tap opens nothing, not even the ask about the open points
+      await act(async () => { fireEvent.click(button) })
+      expect(screen.queryByRole('alertdialog')).toBeNull()
     } finally {
       await act(async () => { window.dispatchEvent(new Event('online')) })
     }
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: P.pdfFull }).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: P.pdfFull }).hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  it('starts no PDF when the connection goes while the ask is open', async () => {
+    vi.mocked(downloadDirectReportPdf).mockClear()
+    render(<><Overlays /><ReportPreflight incident={incident} reportMeta={{}} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} /></>)
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    const go = within(screen.getByRole('alertdialog')).getByRole('button', { name: P.pdfFull })
+    try {
+      await act(async () => { window.dispatchEvent(new Event('offline')) })
+      await act(async () => { fireEvent.click(go) })
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect(downloadDirectReportPdf).not.toHaveBeenCalled()
+    } finally {
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+    }
   })
 
   it('lists the open points as rows; tapping one closes the ask and jumps to the step without a PDF', async () => {
@@ -328,7 +348,7 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     expect(downloadDirectReportPdf).not.toHaveBeenCalled()
   })
 
-  it('says neither «alle Angaben erfasst» nor the ready band while the read failed, and both after a retry', async () => {
+  it('says neither «alle Angaben erfasst» nor «PDF erstellen» while the read failed, and both after a retry', async () => {
     vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
     // every Mindestangabe set, so the failed read is the one open point
     const done = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
@@ -338,17 +358,17 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     await act(async () => {})
     expect(openCount()).toBe(1)
     expect(screen.queryByText(P.headAllRecorded)).toBeNull()
-    expect(screen.queryByText(P.bandReady)).toBeNull()
+    expect(screen.queryByRole('button', { name: P.pdfNext })).toBeNull()
     // the retry is out: still open until it is answered
     let answer: (m: { text: string }) => void = () => {}
     vi.mocked(getIncidentMeta).mockImplementationOnce(() => new Promise((done) => { answer = done }) as never)
     await act(async () => { fireEvent.click(within(message() as HTMLElement).getByRole('button', { name: P.alarmReload })) })
     expect(openCount()).toBe(1)
     expect(screen.queryByText(P.headAllRecorded)).toBeNull()
-    expect(screen.queryByText(P.bandReady)).toBeNull()
+    expect(screen.queryByRole('button', { name: P.pdfNext })).toBeNull()
     await act(async () => { answer({ text: 'Brand Keller' }) })
     expect(screen.getByText(P.headAllRecorded)).toBeTruthy()
-    expect(screen.getByText(P.bandReady)).toBeTruthy()
+    expect(screen.getByRole('button', { name: P.pdfNext })).toBeTruthy()
   })
 
   it('keeps the last message it read when the sheet opens again during an outage', async () => {
@@ -803,7 +823,7 @@ describe('ReportPreflight · the mark of a PDF that answers late', () => {
     }
     render(<Host />)
     await act(async () => {})
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfNext })) })
     if (typed) fireEvent.change(screen.getByDisplayValue('Brand gelöscht'), { target: { value: 'Brand gelöscht, Keller gelüftet' } })
     await act(async () => { made([]) })
     expect(blob.summary).toBe(typed ? 'Brand gelöscht, Keller gelüftet' : 'Brand gelöscht')
@@ -824,7 +844,7 @@ describe('ReportPreflight · the mark of a PDF that answers late', () => {
     blob = corrected
     rerender(view(blob))
     // a button on an iPad takes no focus: the caret stays in the field
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfNext })) })
     expect(vi.mocked(downloadDirectReportPdf).mock.lastCall?.[0].draft.meta.summary).toBe('Brand gelöscht')
     expect(blob).toEqual(corrected)
   })
