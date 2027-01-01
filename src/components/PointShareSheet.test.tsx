@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MapControls, type MapControlsProps } from '../workspace/MapControls'
 import { appConfig } from '../config/appConfig'
 import { liveValue } from '../lib/liveValue'
@@ -47,8 +47,16 @@ describe('«Punkt teilen»', () => {
     fireEvent.click(await screen.findByText(C.pointShareCopy))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(POINT))
     await screen.findByText(appConfig.copy.preflight.shareCopied)
-    // «Kopiert» is about the text that was copied, not about the next one
+  })
+
+  it('does not call a name «Kopiert» that came while the clipboard was still writing', async () => {
+    let written = () => {}
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: () => new Promise<void>((done) => { written = done }) } }))
+    draw('set')
+    fireEvent.click(screen.getByText(C.pointShare))
+    fireEvent.click(await screen.findByText(C.pointShareCopy))
     fireEvent.change(screen.getByLabelText(C.pointShareName), { target: { value: 'Treffpunkt' } })
+    await act(async () => written())
     expect(screen.queryByText(appConfig.copy.preflight.shareCopied)).toBeNull()
   })
 })

@@ -548,7 +548,9 @@ export function useMapActions({
     // WHERE the key goes is lib/hotkeyRoute's table (pure, tested there); this only carries it out
     const { action: a, prevent } = routeHotkey(resolveHotkey(e), {
       // a modal sheet owns the screen — its own focus trap / Esc handle keys; stay inert behind it.
-      modalOpen: !!(settingsOpen || paletteOpen || pickerOpen || helpOpen || installGuideOpen || offlineReadyOpen || shareLink || composerOpen),
+      modalOpen: !!(settingsOpen || paletteOpen || pickerOpen || helpOpen || installGuideOpen || offlineReadyOpen || shareLink || composerOpen
+        // …and a sheet that belongs to one card («Punkt teilen»)
+        || document.activeElement?.closest('.ip-sheet')),
       mode: keyMode, georefPlanId: georefActive ? georefMode.planId : null,
       moduleTargetId: (n) => planDocs.find((p) => moduleNumbers(p).includes(n))?.id,
       tacticalLocked, replayActive, readOnly, linkScoped,
