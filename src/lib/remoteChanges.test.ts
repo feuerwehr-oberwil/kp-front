@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type { Marker } from 'maplibre-gl'
-import type { Entity, LngLat } from '../types'
+import type { Drawing, Entity, LngLat } from '../types'
 import type { TacticalObject } from './tacticalObjects'
 import { noteRemoteChanges, useRemoteChangeMode, useRemoteChanges } from './remoteChanges'
 import { useHeldMarker } from './useHeldMarker'
@@ -25,12 +25,12 @@ type Mode = Parameters<typeof useRemoteChangeMode>[0]
 /** the Karte with one Marker per id, as MapMarkers wires it */
 function karte(ids: string[], mode: Mode = 'show') {
   const marker = Object.fromEntries(ids.map((id) => [id, vi.fn()]))
-  const hook = renderHook(({ mode, entities }: { mode: Mode; entities: Entity[] }) => {
+  const hook = renderHook(({ mode, entities, lines }: { mode: Mode; entities: Entity[]; lines?: Drawing[] }) => {
     useRemoteChangeMode(mode)
     const markers = useHeldMarker()
-    useRemoteGlide(markers, entities)
+    useRemoteGlide(markers, entities, lines)
     return { markers, entities, shown: useRemoteChanges() }
-  }, { initialProps: { mode, entities: [] as Entity[] } })
+  }, { initialProps: { mode, entities: [] as Entity[] } as { mode: Mode; entities: Entity[]; lines?: Drawing[] } })
   act(() => { for (const id of ids) hook.result.current.markers.refOf(id)({ setLngLat: marker[id] } as unknown as Marker) })
   const place = (id: string): unknown => marker[id].mock.lastCall?.[0]
   return { ...hook, marker, place, set: (m: Mode) => hook.rerender({ mode: m, entities: hook.result.current.entities }) }
@@ -94,6 +94,18 @@ describe('what another device moved', () => {
     k.rerender({ mode, entities: [host, other, { id: 't', kind: 'team', coord: B, dockedTo: 'h' } as unknown as Entity] })
     expect(k.place('h')).toEqual(B)
     expect(k.place('u')).toEqual(A)
+  })
+
+  // the Leitung is drawn to the merged place at once (MapView · resolvedCoords)
+  it.each(['show', 'hold'] as const)('a symbol with a docked Leitung stands at its own place at once, so the two stay together (%s)', (mode) => {
+    const k = karte(['h', 'u'], mode)
+    const entities = [at('h', B).entity as Entity, at('u', B).entity as Entity]
+    const lines = [{ id: 'l', kind: 'line', coords: [C, B], endAttachment: { target: { kind: 'object', id: 'h' }, routing: 'direct' } } as unknown as Drawing]
+    k.rerender({ mode, entities, lines })
+    act(() => noteRemoteChanges([at('h', A), at('u', A)], [at('h', B), at('u', B)], undefined))
+    expect(k.marker.h).not.toHaveBeenCalled()
+    expect(k.place('u')).toEqual(A)
+    expect(k.result.current.shown.items).toHaveLength(2)
   })
 
   it('a move that was taken back while it waited is none', () => {

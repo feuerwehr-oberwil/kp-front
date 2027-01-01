@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Marker } from 'react-map-gl/maplibre'
-import type { CaptionMode, Entity, LngLat, Trupp } from '../types'
+import type { CaptionMode, Drawing, Entity, LngLat, Trupp } from '../types'
 import { useLayer } from '../lib/overlays/layer'
 import { buzz } from '../lib/haptics'
 import { appConfig } from '../config/appConfig'
@@ -57,6 +57,8 @@ function autoGrow(el: HTMLTextAreaElement | null) {
 
 export interface MapMarkersProps {
   entities: Entity[]
+  /** the Leitungen: a symbol one is docked to does not glide (lib/useRemoteGlide) */
+  lines?: readonly Drawing[]
   byName: Record<string, string>
   isVisible: (id: Entity['layer']) => boolean
   selectedId: string | null
@@ -173,7 +175,7 @@ export interface MapMarkersProps {
  * vehicle) plus its selection affordances — delete, rotor (live vehicles), and the
  * shape/symbol transform handles. Owns the rotor/transform pointer-drag refs.
  */
-export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelectedIds = [], networkEntityIds = [], zoom, bearing = 0, symMul = 1, captionMode = 'off', suppressedLabels, draggable, project, unproject, setDragPan, onSelect, onDeselect, onMarkerDragStart, onMarkerMove, onMarkerDragEnd, onDelete, onRotate, onShapeTransform, onUnlockShape, readOnly = false, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, hiddenTrails, onToggleTrail, teamLines, onTeamUnlink, onTeamUndock, ghostTrails, onGhostTrail, truppSeverities }: MapMarkersProps) {
+export function MapMarkers({ entities, lines, byName, isVisible, selectedId, groupSelectedIds = [], networkEntityIds = [], zoom, bearing = 0, symMul = 1, captionMode = 'off', suppressedLabels, draggable, project, unproject, setDragPan, onSelect, onDeselect, onMarkerDragStart, onMarkerMove, onMarkerDragEnd, onDelete, onRotate, onShapeTransform, onUnlockShape, readOnly = false, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, hiddenTrails, onToggleTrail, teamLines, onTeamUnlink, onTeamUndock, ghostTrails, onGhostTrail, truppSeverities }: MapMarkersProps) {
   const ghostLabel = (g: TruppTrail) => ghostTrailLabel(g, appConfig.copy.whiteboard.team, trupps ?? [])
   // the baked placard glyphs (Kemler auto-derived via lookupUN): the ADR table loads once a
   // numbered Tafel is drawn, and they repaint when it lands — see lib/useHazardData.
@@ -257,7 +259,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
   // writer decides whether the store follows live (workspace/useMapActions · writesLive): a plain
   // symbol is written once, on release.
   const heldMarker = useHeldMarker()
-  useRemoteGlide(heldMarker, entities)
+  useRemoteGlide(heldMarker, entities, lines)
   // one ref callback per marker for its life – a fresh one per render would re-attach it and render
   // the memo'd marker (EntityMarker) every time
   const [markerRefs] = useState(() => new globalThis.Map<string, ReturnType<typeof heldMarker.refOf>>())
