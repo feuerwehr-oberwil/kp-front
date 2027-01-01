@@ -10,12 +10,12 @@
 /* a Trupp's recorded position: the sheet's own dot, centred on the spot */
 .marks .point { position: absolute; transform: translate(-50%, -50%); }
 /* what a symbol in its row beside the house is called: on its left the symbol, on its right the lane's end */
-.what { display: none; position: absolute; left: 24px; top: 0; transform: translateY(-50%); max-width: 124px; padding: 2px 6px;
+.what { display: none; position: absolute; left: 24px; top: 0; transform: translateY(-50%); max-width: 124px; padding: 2px var(--sp-1);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--r-sm); background: var(--surface); color: var(--ink);
   font: var(--fw-bold) var(--fs-1) var(--body); }
 [data-row] > .what { display: block; }
 .names { position: absolute; inset: 0; pointer-events: none; }
-.names > span { position: absolute; left: 0; top: 0; max-width: 72px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.names > span { position: absolute; left: 0; top: 0; max-width: 72px; padding: 2px var(--sp-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: var(--fw-bold) var(--fs-1) var(--body); }
 .names > .on { background: var(--here-fill); color: var(--on-here); }
 .ghost { white-space: nowrap; }
