@@ -136,6 +136,11 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const opened = useRef(false)
   /** the pictures asked for, in order, and the latest one that was drawn */
   const frames = useRef({ asked: 0, drawn: 0 })
+  /** what is still being asked for is drawn no more */
+  const dropFrames = useCallback(() => {
+    frames.current.drawn = Infinity
+    frames.current = { asked: 0, drawn: 0 }
+  }, [])
   useEffect(() => {
     let alive = true
     loadReplay(incidentId, startMsOf(startedAt), Date.now())
@@ -150,10 +155,9 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     return () => {
       alive = false
       // what this bundle still asks for is drawn no more: after the exit it would stand on the next replay
-      frames.current.drawn = Infinity
-      frames.current = { asked: 0, drawn: 0 }
+      dropFrames()
     }
-  }, [incidentId, startedAt, attempt])
+  }, [incidentId, startedAt, attempt, dropFrames])
 
 
   const moments = useMemo(() => (bundle ? activityMoments(bundle.events, journal) : []), [bundle, journal])
@@ -173,13 +177,20 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     onPlayhead?.(current ? current.ms : (bundle?.startMs ?? 0))
   }, [current, bundle, onPlayhead])
 
+  /** A hand sets the playhead. What the old place still asked for would stand there meanwhile. */
+  const seek = useCallback((ms: number) => {
+    dropFrames()
+    setFilmFrac(bundle && ms >= bundle.endMs ? 1 : null)
+    setTMs(ms)
+  }, [bundle, dropFrames])
+
   // the Verlauf's rows seek this bar (see IncidentWorkspace) — same imperative-handle pattern
   // the Plan's fit/history already use
   useEffect(() => {
     if (!seekRef) return
-    seekRef.current = (ms: number) => { setPlaying(false); setFilmFrac(null); setTMs(ms) }
+    seekRef.current = (ms: number) => { setPlaying(false); seek(ms) }
     return () => { seekRef.current = null }
-  }, [seekRef])
+  }, [seekRef, seek])
   // No recorded activity → no claims about where the silence is. That happens while the Verlauf
   // is still loading, and for real on an incident whose journal rows carry no absolute date, and
   // the honest answer in both cases is a plain linear track. Asserting "the whole incident is one
@@ -309,8 +320,8 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const seekToFraction = useCallback((f: number) => {
     if (!bundle) return
     const t = timeAtFraction(pieces, f)
-    if (t != null) { setFilmFrac(t >= bundle.endMs ? 1 : null); setTMs(t) }
-  }, [bundle, pieces])
+    if (t != null) seek(t)
+  }, [bundle, pieces, seek])
 
   // Step to the next/previous thing that HAPPENED, rather than by a fixed number of seconds.
   // On a sparse timeline a ±10 s nudge usually lands on nothing at all; «next event» is the
@@ -329,6 +340,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const playFilm = () => {
     if (!bundle) return
     const still = prefersReducedMotion()
+    dropFrames()
     setFilmFrac(still ? 1 : 0)
     setTMs(still ? bundle.endMs : bundle.startMs)
     setPlaying(!still)
@@ -342,10 +354,8 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const stepEvent = useCallback((dir: 1 | -1) => {
     if (!bundle) return
     setPlaying(false)
-    const t = stepMoment(moments, tMs, dir) ?? (dir === 1 ? bundle.endMs : bundle.startMs)
-    setFilmFrac(t >= bundle.endMs ? 1 : null)
-    setTMs(t)
-  }, [bundle, moments, tMs])
+    seek(stepMoment(moments, tMs, dir) ?? (dir === 1 ? bundle.endMs : bundle.startMs))
+  }, [bundle, moments, tMs, seek])
 
   const onTrackPointer = (e: React.PointerEvent) => {
     const el = trackRef.current

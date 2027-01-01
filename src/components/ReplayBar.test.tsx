@@ -302,6 +302,19 @@ describe('ReplayBar', () => {
       expect(onState).not.toHaveBeenCalled()
     })
 
+    it('a hand that seeks gets its own picture, not one the film still asked for', async () => {
+      vi.useFakeTimers()
+      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
+      const onState = await open(false)
+      await act(async () => film())
+      for (let i = 0; i < 8; i++) await act(async () => vi.advanceTimersByTimeAsync(250))
+      onState.mockClear()
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.skipFwd }))
+      const target = stateAt.mock.lastCall
+      await act(async () => vi.advanceTimersByTimeAsync(1000))
+      expect(onState.mock.calls).toEqual([[null, (target as unknown[])[1]]])
+    })
+
     it('shows the last picture at once on a device with reduced movement', async () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
       const onState = await open(false)
