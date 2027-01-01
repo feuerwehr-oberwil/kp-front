@@ -41,6 +41,12 @@ export function waitingAlarms(alarms: DiveraAlarm[], now = Date.now()): DiveraAl
   return alarms.filter((a) => inAlarmWindow(a.received_at, now))
 }
 
+/** When the alarm went out (ISO), for display: an alarm that reached the board late says its own
+ *  time, not the arrival. Without one, the arrival. */
+export function alarmedAt(a: DiveraAlarm): string {
+  return a.ts_create && a.ts_create > 0 ? new Date(a.ts_create * 1000).toISOString() : a.received_at
+}
+
 /** The pool alarms the Meldeleiste row can actually show: not dismissed on this device, younger than 3 h.
  *  ⚠️ Whoever asks «is the alarm row busy» asks THIS, never the raw pool – the pool endpoint has
  *  no age limit, and one stale or ×-ed alarm used to hide the «Neuer Einsatz» row for good

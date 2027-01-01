@@ -20258,6 +20258,17 @@
             ],
             "title": "Lng"
           },
+          "ts_create": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ts Create"
+          },
           "received_at": {
             "type": "string",
             "format": "date-time",

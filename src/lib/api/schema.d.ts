@@ -6152,6 +6152,8 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+            /** Ts Create */
+            ts_create?: number | null;
             /**
              * Received At
              * Format: date-time

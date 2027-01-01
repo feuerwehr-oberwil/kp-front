@@ -430,6 +430,19 @@ async def open_emergency(db: AsyncSession, em: DiveraEmergency) -> Incident:
 SPLIT_DISPATCH_WINDOW = timedelta(hours=4)
 
 
+#: An alarm older than this opens no Einsatz by itself, whichever way it arrives (KP Rück attaches
+#: none either): a provider that lists it for days, or a key entered late, would put a long finished
+#: event on the Karte. It waits in the pool, where an editor can still open it.
+AUTO_OPEN_MAX_AGE = timedelta(hours=24)
+
+
+def may_open_by_itself(em: DiveraEmergency) -> bool:
+    """Whether a pool alarm may become an Einsatz without an editor: the age limit of both auto-open
+    paths (`maybe_auto_open`, `alarms.open_pooled_alarm`). An alarm without a time counts as new."""
+    at = alarm_time(em.ts_create)
+    return at is None or at > datetime.now(UTC) - AUTO_OPEN_MAX_AGE
+
+
 async def running_real_incident(db: AsyncSession) -> Incident | None:
     """The latest real Einsatz still running inside :data:`SPLIT_DISPATCH_WINDOW`, if any.
 
@@ -474,7 +487,8 @@ async def running_real_incidents(db: AsyncSession) -> list[Incident]:
 
 
 async def maybe_auto_open(db: AsyncSession, em: DiveraEmergency) -> Incident | None:
-    """Open a NEW pool alarm into an incident. Unconditional — the split guard is the one no.
+    """Open a NEW pool alarm into an incident, unless it is too old (`may_open_by_itself`) or the
+    split guard holds it.
 
     An alarm becomes an Einsatz on arrival (decided 2026-08-02): a wizard between the crew
     and the Lage optimises for the record at the expense of the Einsatz, and it left every
@@ -483,6 +497,9 @@ async def maybe_auto_open(db: AsyncSession, em: DiveraEmergency) -> Incident | N
     Incidents nobody attended are not silently counted: `editor_opened_at` stays NULL until
     an authenticated editor opens the workspace, and the stats export drops those.
     """
+    if not may_open_by_itself(em):
+        logger.info("Auto-open suppressed for Divera %s: too old – pooled", em.divera_id)
+        return None
     # Split-dispatch guard — with the human take gone, this is now the ONLY thing standing
     # between a Nachalarm and a duplicate Einsatz. While an Einsatz is RUNNING, a new alarm is
     # far more likely a re-dispatch of the same Einsatz (Nachalarm, reworded group SMS —

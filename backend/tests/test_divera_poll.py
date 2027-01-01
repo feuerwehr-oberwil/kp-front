@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from app import divera as divera_mod
 from app import divera_responses, push
+from app.alarms import open_pooled_alarm
 from app.api import divera as divera_api
 from app.config import settings
 from app.models import DiveraEmergency, Incident, JournalEntry
@@ -268,3 +269,21 @@ async def test_of_the_missed_alarms_in_one_poll_the_older_recent_one_opens(sessi
         opened = (await db.execute(select(Incident.divera_id))).scalars().all()
     assert opened == [2]
     assert taken == {1: False, 2: True, 3: False}
+
+
+@pytest.mark.parametrize(("age_hours", "opens"), [(23, True), (25, False)])
+async def test_an_alarm_older_than_a_day_waits_for_an_editor(
+    client, editor, session_factory, divera_answers, age_hours, opens
+):
+    """It stands in the pool and an editor can open it; neither the poll nor a tapped link does."""
+    divera_answers({"id": 1, "title": "Brand", "ts_create": NOW - age_hours * 3600})
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 1
+        tapped = await open_pooled_alarm(db, source="divera", ref="1")
+        await db.commit()
+        assert (tapped is not None) == opens
+        assert len((await db.execute(select(Incident))).scalars().all()) == opens
+
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    assert [a["divera_id"] for a in (await client.get("/api/divera/pool")).json()] == ([] if opens else [1])
+    assert (await client.post("/api/divera/pool/1/take")).status_code == (200 if opens else 201)

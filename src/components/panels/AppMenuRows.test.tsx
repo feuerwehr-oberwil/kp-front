@@ -22,7 +22,7 @@ const incident = (id: string, title: string, extra: Partial<IncidentMeta> = {}) 
 }) as unknown as IncidentMeta
 const alarm = (divera_id: number, title: string): DiveraAlarm => ({
   id: `al-${divera_id}`, divera_id, divera_number: null, title, text: null, address: 'Testgasse 3', lat: null, lng: null, taken_incident_id: null,
-  received_at: minutesAgo(1), is_taken: false,
+  ts_create: null, received_at: minutesAgo(1), is_taken: false,
 })
 
 type Props = Parameters<typeof AppMenuRows>[0]

@@ -96,6 +96,7 @@ so this file – not the log – is the record of what shipped up to that point.
 - **An alarm whose direct message failed always reaches the board.** With 50 or more newer alarms open at Divera it
   never appeared, and nothing showed it. A correction to such an alarm now arrives too.
 - **Of two missed alarms, the older one opens its Einsatz.** The later one waits in the list, as it would have on time.
+- **An alarm older than 24 hours no longer opens an Einsatz by itself.** It waits in the list with its own alarm time.
 - **A second tap on «Kontakt» on the Trupps link no longer confirms the next Trupp.** The page stays on the Trupp
   that answered. Another Trupp comes forward only at the moment it becomes überfällig.
 

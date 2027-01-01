@@ -156,7 +156,7 @@ async def open_pooled_alarm(
     except (TypeError, ValueError):
         return None
 
-    from .divera import open_emergency, running_real_incidents  # lazy — avoids an import cycle
+    from .divera import may_open_by_itself, open_emergency, running_real_incidents  # lazy — avoids an import cycle
 
     # Only a tap that could OPEN the alarm waits for the lock, and only one that holds it opens: a
     # crew taps its link all at once, and the alarm before it may hold the lock through an address
@@ -178,7 +178,7 @@ async def open_pooled_alarm(
         return holder
     if em is None or em.is_archived:
         return None
-    if em.is_taken or await is_demo_deployment(db):
+    if em.is_taken or not may_open_by_itself(em) or await is_demo_deployment(db):
         return None
 
     # The alarm is still pooled, and there are two reasons for that: nobody has got to it

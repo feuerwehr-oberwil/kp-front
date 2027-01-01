@@ -4,6 +4,7 @@ import { render, cleanup } from '@testing-library/react'
 import { IncomingAlarmBanner, ReviewBanner } from './Banners'
 import { Meldeleiste } from '../Meldeleiste'
 import { appConfig } from '../../config/appConfig'
+import { fmtWhen } from '../../lib/format'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 
 // A dispatch that arrives while a hand-made Einsatz is open is the one case where taking it is
@@ -69,6 +70,20 @@ describe('IncomingAlarmBanner · time', () => {
     expect(sub).toContain('Bachweg 1')
     expect(sub).not.toMatch(/\d\d\.\d\d\.,? \d\d:\d\d/)
     expect(sub).toMatch(/\d\d:\d\d/)
+  })
+
+  it('says when the alarm went out, not when it reached the board', () => {
+    const dayBefore = Math.floor(Date.now() / 1000) - 26 * 3600
+    render(
+      <>
+        <IncomingAlarmBanner
+          alarms={[{ ...alarm, ts_create: dayBefore }]} dismissed={new Set()} onDismiss={() => {}} taking={null}
+          attachFirst={false} onTake={() => {}}
+        />
+        <Meldeleiste />
+      </>,
+    )
+    expect(document.querySelector('.ml')?.textContent).toContain(fmtWhen(new Date(dayBefore * 1000).toISOString(), { todayShort: true }))
   })
 })
 

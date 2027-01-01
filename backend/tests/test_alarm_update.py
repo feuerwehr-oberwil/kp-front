@@ -13,6 +13,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.models import Incident, JournalEntry
 
+NOW = int(datetime.now(UTC).timestamp())
 HOOK = {"X-Webhook-Secret": "hook-secret-123"}
 FIRST = {
     "id": 9001,
@@ -21,8 +22,8 @@ FIRST = {
     "address": "Musterweg 12, 9999 Beispielstadt",
     "lat": 47.1,
     "lng": 8.1,
-    "ts_create": 1_700_000_000,
-    "ts_update": 1_700_000_000,
+    "ts_create": NOW,
+    "ts_update": NOW,
 }
 
 

@@ -894,6 +894,8 @@ class DiveraEmergencyOut(BaseModel):
     address: str | None = None
     lat: float | None = None
     lng: float | None = None
+    #: the alarm's own time (unix seconds); `received_at` is when this app heard of it
+    ts_create: int | None = None
     received_at: datetime
     is_taken: bool
     taken_incident_id: uuid.UUID | None = None
