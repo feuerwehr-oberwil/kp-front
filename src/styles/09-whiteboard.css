@@ -67,7 +67,7 @@
   max-width: calc(100% - var(--rail-w) - 44px);
   display: flex; align-items: center; gap: var(--float-gap); flex-wrap: wrap; }
 /* the Karte's row ends before the view bar on its line: a tile with no room there takes a second line */
-@media (--not-phone) { .wb-botleft.wx-row { max-width: calc(100% - var(--rail-w) - 44px - var(--view-bar-w, 0px) - var(--float-gap)); } }
+@media (--not-phone) { .wb-botleft.wx-row { --row-end: calc(var(--view-bar-w, 0px) + var(--float-gap)); max-width: calc(100% - var(--rail-w) - 44px - var(--row-end)); } }
 /* ⚠️ The row is a FRAME, not a surface: a tap beside or between its tiles goes on to the map or
    the plan under it. On a phone it spans the screen up to the FAB (`right` below), so the strip
    between the Gebäude chip and the Eintrag FAB swallowed every tap – at 320×640 with an alert and
@@ -1361,10 +1361,11 @@ span.wb-ghost-label { cursor: default; }
 .wb-join > :first-child, .wb-join > :first-child > .wb-scale-chip { border-top-left-radius: var(--r-bar); border-bottom-left-radius: var(--r-bar); }
 .wb-join > :last-child, .wb-join > :last-child > .wb-scale-chip { border-top-right-radius: var(--r-bar); border-bottom-right-radius: var(--r-bar); }
 /* …and on a tablet an open card (BuildingFloat, PersonsChip) stands ON the cells without a gap: the
-   glass turns into the card's own opaque plate, square at the joint and wide enough for its text */
+   glass turns into the card's own opaque plate, square at the joint and wide enough for its text, but never
+   past its row's end: min-width beats the row's max-width (100vw is enough – the split keeps its Karte 640px) */
 @media (--not-phone) {
   .wb-join { position: relative; }
-  .wb-join:has([role="dialog"]) { min-width: min(380px, calc(100vw - var(--rail-w, 0px) - 44px)); backdrop-filter: none;
+  .wb-join:has([role="dialog"]) { min-width: min(380px, calc(100vw - var(--rail-w, 0px) - 44px - var(--row-end, 0px))); backdrop-filter: none;
     background: linear-gradient(var(--float-bg), var(--float-bg)), var(--surface); box-shadow: var(--e4);
     border-top-left-radius: 0; border-top-right-radius: 0; }
   .wb-join:has([role="dialog"]) .wb-scale-chip { border-top-left-radius: 0; border-top-right-radius: 0; }
