@@ -19,6 +19,7 @@ import type { CaptionMode, Drawing, Entity, LayerDef, LayerId, LngLat, Trupp } f
  * Einsatz-Karte — the same base and reference layers (MapLayers), the same point-symbol images
  * (MapImages), the same placed objects (MapMarkers) and the drawings in their own colours —
  * framed on what the Einsatz has placed. A tap on the box opens the Karte (TafelFormPage).
+ * «Punkt teilen» (PointShareSheet) uses it with nothing placed: the bare base map on one point.
  *
  * ⚠️ Cheap on purpose: a second MapLibre instance exists only while a page with a map box is ON
  * SCREEN (it rides the Whiteboard's lazy chunk and unmounts with the page — no chunk of its own,

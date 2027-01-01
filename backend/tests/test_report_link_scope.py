@@ -705,3 +705,28 @@ async def test_the_object_an_editor_picked_by_hand_opens_on_a_link_however_far(c
     incident.map_workspace_json = {"pickedObjectId": far.id.hex.upper()}
     await db_session.commit()
     assert (await client.get(f"/api/reference/{plan}")).status_code == 200
+
+
+async def test_the_alarm_link_gets_no_earlier_einsatz(client, editor, incident, link_key, db_session):
+    """The Gebäude card names an earlier Einsatz at the address, with its Kurzbericht, to an
+    editor. A link stands for ONE Einsatz: it reads the card without that line."""
+    past = Incident(
+        title="Brand Keller",
+        source="manual",
+        status="abgeschlossen",
+        address=f"{ADDRESS}, 4104 Oberwil",
+        started_at=datetime(2025, 1, 1, tzinfo=UTC),
+        map_workspace_json={"reportMeta": {"summary": "intern"}},
+    )
+    incident.address = past.address
+    db_session.add(past)
+    await db_session.commit()
+    url = f"/api/incidents/{incident.id}/building"
+    await _login_editor(client, editor)
+    assert (await client.get(url)).json()["earlier"]["summary"] == "intern"
+
+    client.cookies.delete(ACCESS_COOKIE)
+    await _open_alarm_link(client)
+    r = await client.get(url)
+    assert r.status_code == 200, r.text
+    assert r.json()["earlier"] is None and "intern" not in r.text

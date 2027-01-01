@@ -106,6 +106,11 @@ export const buildingCopy = {
     visit: 'Letzter Objektbesuch {d}',
     visitFindings: 'Letzter Objektbesuch {d} · {n} Mängel',
     visitFindingsOne: 'Letzter Objektbesuch {d} · 1 Mangel',
+    // an earlier Einsatz at this building: the row, its sheet and how sure the place is
+    earlierTitle: 'Hier schon im Einsatz',
+    earlierObject: 'Gleiches Objekt',
+    earlierAddress: 'Gleiche Adresse – Objekt prüfen',
+    earlierNoSummary: 'Kein Kurzbericht erfasst',
     // the chip on the Karte / in the plan's chip row that opens the card (BuildingFloat)
     // not «Gebäude» alone: that word + the storey glyph is the rail's Gebäude tile, a surface – and
     // on the Plan the building tile beside it already says «Gebäude» (button round 17.11.2026)

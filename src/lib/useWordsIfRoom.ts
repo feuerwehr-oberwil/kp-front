@@ -4,11 +4,11 @@ import { useLayoutEffect, type RefObject } from 'react'
 const ADD_FLOOR = '.wb-floor-add-down'
 
 /**
- * Says a chip's words while its row (`.wb-botleft`) has the room: with them, every tile of the row
+ * Says a chip's name while its row (`.wb-botleft`) has the room: with it, every tile of the row
  * stands on one line and ends before the view bar on its side of the screen, and on the Gebäude
- * before «+ UG». Else `data-short` on the anchor takes them away (PersonsChip.module.css · .more).
+ * before «+ UG». Else `data-short` on the anchor takes it away (PersonsChip.module.css · .name).
  * Set on the DOM, not as state: the answer needs the layout of all of them. `key` = what changes the
- * chip's own width; empty = no words to say.
+ * chip's own width; empty = no name to drop.
  */
 export function useWordsIfRoom(anchor: RefObject<HTMLElement | null>, key: string) {
   useLayoutEffect(() => {

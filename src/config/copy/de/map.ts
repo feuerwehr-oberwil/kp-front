@@ -55,6 +55,12 @@ export const mapCopy = {
     // never cycled back into aiming, which is what used to swallow the next map tap (02.09.)
     coordsLocked: 'Festgehalten – ✕ zum Beenden',
     coordsExit: 'Koordinaten beenden',
+    // «Punkt teilen» on the locked readout and its sheet (PointShareSheet)
+    pointShare: 'Punkt teilen',
+    pointShareName: 'Bezeichnung (optional)',
+    pointShareMessage: 'Nachricht',
+    pointShareCopy: 'Text kopieren',
+    pointShareCopyFailed: 'Kopieren nicht möglich. Der Text ist markiert – von Hand kopieren.',
     autoMode: 'Automatisch',
     // 'device' follows the OS light/dark setting (prefers-color-scheme), 'auto' the daylight
     deviceMode: 'Gerät',

@@ -2,11 +2,13 @@
 // · + −, MapViewControls), the replay/locked variants — plus the phone backdrop and the Ebenen dock.
 // Split out of IncidentWorkspace (E1, 09.10.2026) verbatim; `mapUI` and `panel` gate them as before.
 
-import { Suspense, type RefObject, type Dispatch, type SetStateAction } from 'react'
+import { Suspense, useRef, useState, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { BuildingFloat } from '../components/BuildingFloat'
 import { LayerPanel } from '../components/LayerPanel'
 import { MapViewControls } from '../components/MapViewControls'
+import { Button } from '../components/Button'
+import { PointShareSheet } from '../components/PointShareSheet'
 import { ViewBar } from '../components/ToolRail'
 import type { ViewsApi } from '../components/MapViewsMenu'
 import { WeatherBadge } from '../components/TopBar'
@@ -20,12 +22,15 @@ import { Icon } from '../lib/icons'
 import type { useBuildingInfo } from '../lib/useBuildingInfo'
 import { useCoordReadout, type CoordPicker } from '../lib/useCoordPicker'
 import { type LiveValue } from '../lib/liveValue'
+import { useBesideChips } from '../lib/useBesideChips'
 import type { useIsPhone } from '../lib/useIsPhone'
 import type { MapCamera, WeatherData, LayerDef, LayerId } from '../types'
 import type { MeasuredPoint } from '../lib/readingsList'
 import { ReadingsChip } from '../components/ReadingsChip'
 import type { PersonsOverview, PersonsRow } from '../lib/personsOverview'
 import { PersonsChip } from '../components/PersonsChip'
+import { MagazinChip } from '../components/MagazinChip'
+import type { MagazinPerson } from '../lib/attendanceOrt'
 import { undergroundLayerDef } from '../lib/underground'
 import type { LayerPreset } from '../lib/layerPreset'
 import type { RailLabels } from '../lib/prefs'
@@ -82,6 +87,9 @@ export interface MapControlsProps {
   /** the «Personen» chip (components/PersonsChip): the overview read off the picture, and the way
    *  to a row's symbol. Null in a replay; no chip while no counted symbol stands. */
   persons: { overview: PersonsOverview; go: (row: PersonsRow) => void } | null
+  /** who is still at the Magazin (lib/attendanceOrt · magazinCrew): the «Magazin» chip, none while
+   *  it is empty. Empty in a replay and on a closed Einsatz – it is about this minute. */
+  magazin: MagazinPerson[]
 }
 
 export function MapControls({
@@ -89,10 +97,10 @@ export function MapControls({
   layersPreset, layersHidden, incidentType, togglePanel, isPhone, displayWeather, weatherStale, openWeatherDetails, replayActive,
   georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen, layers,
   toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
-  weather, readings, persons, railLabels,
+  weather, readings, persons, magazin, railLabels,
 }: MapControlsProps) {
-  // The Karte's ONE bottom-left chip row (below): the Gebäude chip, «Messungen», «Personen» and the
-  // radar pill, in that order. Each piece is decided HERE, so the row exists only when one of them has something to
+  // The Karte's ONE bottom-left chip row (below): the building's card (Gebäude, «Personen»), «Messungen»,
+  // «Magazin» and the radar pill, in that order. Each piece is decided HERE, so the row exists only when one of them has something to
   // say — its presence alone lifts the message lane (08-toasts, 15-mobile · --float-row).
   const rowAllowed = !replayActive && !georefMode.planId
   const showBuilding = rowAllowed && hasBuildingContent(buildingInfo)
@@ -102,6 +110,10 @@ export function MapControls({
   // or the composer the operator went to: it waits until they come back to the bare Karte
   const buildingAutoOpen = buildingFirst.autoOpen && panel === null && !viewsOpen && !composerOpen && !journalOpen && !offlineReadyOpen
   const wxRadarInRow = rowAllowed && weather.on && !!weather.layer && weather.radarOn
+  // a phone's one line has no room for it beside the radar's scrubber
+  const showMagazin = rowAllowed && magazin.length > 0
+  const magazinYields = isPhone && wxRadarInRow
+  const magazinChip = showMagazin && <MagazinChip people={magazin} compact={isPhone} />
   return (
     <>
       {mapUI && (
@@ -154,15 +166,22 @@ export function MapControls({
               the message lane. Not during replay (a past Lage, and its scrubber owns the foot) or
               «Karte verknüpfen». On a phone it stays one line: the
               Gebäude chip keeps its words, the radar pill gives way (WeatherLayer.module.css). */}
-          {(showBuilding || showReadings || showPersons || wxRadarInRow) && (
+          {(showBuilding || showReadings || showPersons || showMagazin || wxRadarInRow) && (
             <div className="wb-botleft wx-row">
-              {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} waits={buildingFirst.waits} onRead={buildingFirst.markRead} />}
+              {/* one card for the building: its facts, and «Personen» + who is not yet rescued */}
+              {(showBuilding || showPersons) && (
+                <span className="wb-join">
+                  {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} waits={buildingFirst.waits} onRead={buildingFirst.markRead} />}
+                  {showPersons && <PersonsChip overview={persons.overview} compact={isPhone} onGo={persons.go} />}
+                </span>
+              )}
               {/* «Messungen» + the worst reading: the list of every Messpunkt (ReadingsChip) */}
               {showReadings && <ReadingsChip points={readings.points} compact={isPhone} onGo={readings.go} />}
-              {/* «Personen» + who is not yet rescued: the «Personenübersicht» (PersonsChip) */}
-              {showPersons && <PersonsChip overview={persons.overview} compact={isPhone} onGo={persons.go} />}
+              {/* «Magazin» + who waits there: their names (MagazinChip) */}
+              {!magazinYields && magazinChip}
               {wxRadarInRow && (
-                <Suspense fallback={null}>
+                // until the radar's own piece stands there, the chip keeps its place
+                <Suspense fallback={magazinYields ? magazinChip : null}>
                   <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}
                     playing={weather.playback.playing} onPick={weather.playback.pick}
                     onTogglePlaying={weather.playback.togglePlaying} stale={weather.radarStale} now={weather.now} />
@@ -171,7 +190,7 @@ export function MapControls({
             </div>
           )}
 
-          {coord.mode !== 'off' && !replayActive && <CoordReadout coord={coord} camera={camera} />}
+          {coord.mode !== 'off' && !replayActive && <CoordReadout coord={coord} camera={camera} layers={layers} />}
 
         </>
       )}
@@ -208,12 +227,17 @@ export function MapControls({
 }
 
 /** The coordinate read-out, a leaf of its own: while aiming it follows the cursor and, before the
- *  cursor has moved, the map centre – both change far more often than the Karte's controls do. */
-function CoordReadout({ coord, camera }: { coord: CoordPicker; camera: LiveValue<MapCamera> }) {
+ *  cursor has moved, the map centre – both change far more often than the Karte's controls do.
+ *  A locked point can be handed on: «Punkt teilen» (PointShareSheet). */
+function CoordReadout({ coord, camera, layers }: { coord: CoordPicker; camera: LiveValue<MapCamera>; layers: LayerDef[] }) {
   const at = useCoordReadout(coord, camera)
+  const [sharing, setSharing] = useState(false)
+  const card = useRef<HTMLDivElement>(null)
+  useBesideChips(card, !!at)
   if (!at) return null
   return (
-    <div className={`coord-read${coord.mode === 'aim' ? ' aiming' : ''}`} role="status">
+    <>
+    <div ref={card} className={`coord-read${coord.mode === 'aim' ? ' aiming' : ''}`} role="status">
       <div className="cr-rows">
         <div className="cr-row"><span className="cr-tag">LV95</span><span className="cr-val">{fmtLV95(at[0], at[1])}</span></div>
         <div className="cr-row"><span className="cr-tag">WGS84</span><span className="cr-val">{fmtWGS(at[0], at[1])}</span></div>
@@ -222,6 +246,11 @@ function CoordReadout({ coord, camera }: { coord: CoordPicker; camera: LiveValue
         <Icon id="close" />
       </button>
       <div className="cr-hint">{coord.mode === 'aim' ? appConfig.copy.nav.coordsHint : appConfig.copy.nav.coordsLocked}</div>
+      {coord.mode === 'set' && (
+        <Button variant="primary" className="cr-share" icon={<Icon id="share-ios" />} onClick={() => setSharing(true)}>{appConfig.copy.nav.pointShare}</Button>
+      )}
     </div>
+    {sharing && coord.mode === 'set' && <PointShareSheet at={at} layers={layers} onClose={() => setSharing(false)} />}
+    </>
   )
 }

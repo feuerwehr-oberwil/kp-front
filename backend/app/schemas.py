@@ -1404,6 +1404,19 @@ class BuildingVisitOut(BaseModel):
     findings: int = 0
 
 
+class BuildingEarlierOut(BaseModel):
+    """«Hier schon im Einsatz»: the latest earlier Einsatz at this building (app/earlier_incident)."""
+
+    started_at: datetime
+    title: str
+    address: str | None = None
+    #: ``object``: the same Einsatzobjekt, picked by hand in both; ``address``: the same street,
+    #: number and place
+    match: Literal["object", "address"]
+    #: the Kurzbericht of its Rapport; None when nobody wrote one
+    summary: str | None = None
+
+
 class BuildingOut(BaseModel):
     """``GET /api/incidents/{id}/building`` — the Gebäude card (app/building_facts).
 
@@ -1424,6 +1437,8 @@ class BuildingOut(BaseModel):
     registers_fetched_at: datetime | None = None
     object: BuildingObjectOut | None = None
     visit: BuildingVisitOut | None = None
+    #: only for an ``editor`` or ``el`` login: None for a viewer and for every link session
+    earlier: BuildingEarlierOut | None = None
 
 
 class ReferencePlanOut(BaseModel):

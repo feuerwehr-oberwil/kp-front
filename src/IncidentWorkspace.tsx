@@ -48,6 +48,7 @@ import { addSignature, shortChecksum, type ReportSignature } from './lib/reportS
 import { drawingExtent } from './lib/geo'
 import { relabel } from './lib/gpsTwin'
 import { isPresent } from './lib/attendanceIntervals'
+import { magazinCrew } from './lib/attendanceOrt'
 import { registerMeldeleisteHost } from './lib/meldeleisteHost'
 import { editorPrintTransport, fetchPrintStatus, type PrintRelayStatus } from './lib/printRelay'
 import { conflictResolvedRow, openConflicts, type OpenConflict } from './lib/attendanceConflict'
@@ -1165,10 +1166,11 @@ function IncidentWorkspaceView({
   const nextRapport = useNextRapport(replayActive ? replayBoard?.[TAFEL_ID] : running ? board[TAFEL_ID] : undefined, replayAt)
 
   // The Gebäude-Steckbrief (KP Front F5) — a chip in the Karte's and the plan's bottom-left chip
-  // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the operator's MANUAL pick is passed — without
-  // one the server ranks the objects exactly as the plan rail does. Refetched when the address or
+  // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the MANUAL pick is passed, as the shared
+  // workspace has it: another device's pick counts before its plans are here. Without one the
+  // server ranks the objects exactly as the plan rail does. Refetched when the address or
   // point changes. A Rapport view link may not ask, and the Atemschutz-Link's Tafel never shows it.
-  const buildingInfo = useBuildingInfo(incidentMeta, manualObject?.id ?? null, liveFeeds)
+  const buildingInfo = useBuildingInfo(incidentMeta, pickedObjectId ?? null, liveFeeds, isEditor || isEl)
 
   // PWA: the Offline-Vorbereitung — the incident box, the warm download and its probe URLs
   // (workspace/useOfflinePrefetch) – its plans are the sheets as THIS Einsatz opens them, and the
@@ -2674,6 +2676,8 @@ function IncidentWorkspaceView({
    *  Einsatzleiter picker, so the Nachbarwehr driver who was standing right there could not be
    *  written down anywhere it mattered. */
   const pickablePersonnel = useMemo(() => rosterWithGuests(personnel, attendance), [personnel, attendance])
+  // the Karte's «Magazin» chip: a statement about now, so none in a Wiedergabe or on a closed Einsatz
+  const magazin = useMemo(() => (replayActive || !running ? [] : magazinCrew(attendance, personnel)), [replayActive, running, attendance, personnel])
   /** ⚠️ …and every index below is built from THAT list, guests included. Offering a Gast in the
    *  dropdown while resolving names against the bare Mannschaftsliste is the worst of both: the
    *  picker let you choose the Nachbarwehr's Fahrer and then nothing recorded it, because the
@@ -3579,7 +3583,8 @@ function IncidentWorkspaceView({
         roster, addRecent, user, emit, planStacks, planFocus, onPlanUnfolded, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
-        readingsChip: replayActive ? null : <><ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} /><PersonsChip overview={persons} compact={isPhone} onGo={goToReading} /></>,
+        readingsChip: replayActive ? null : <ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} />,
+        personsChip: replayActive ? null : <PersonsChip overview={persons} compact={isPhone} onGo={goToReading} />,
         presentation: presentation.board,
       }} />
 
@@ -3670,6 +3675,7 @@ function IncidentWorkspaceView({
         weather, incidentType: incidentMeta.type,
         readings: replayActive ? null : { points: readingPoints, go: goToReading },
         persons: replayActive ? null : { overview: persons, go: goToReading },
+        magazin,
       }} />
 
       <MapDetailPanels {...{

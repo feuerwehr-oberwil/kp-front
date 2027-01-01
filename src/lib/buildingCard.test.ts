@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyLocale } from '../config/copy'
-import { buildingChipSummary, buildingChips, buildingSources, fmtDay, hasBuildingContent, noteLines, objectCaption, visitLine } from './buildingCard'
+import { agoWords, buildingChipSummary, buildingChips, buildingSources, fmtDay, hasBuildingContent, noteLines, objectCaption, visitLine } from './buildingCard'
 import type { BuildingInfo } from './api/building'
 
 // What the Gebäude card draws (KP Front F5). Hazards first and always a WORD (the component adds
@@ -205,4 +205,16 @@ describe('district heating in en / fr / it', () => {
     const water = chip([], ['district'], 'water-0')
     expect([heat, water]).toEqual(texts)
   })
+})
+
+describe('agoWords', () => {
+  const now = Date.parse('2026-12-31T12:00:00Z')
+  it.each([
+    ['2026-12-31T01:00:00Z', 'heute'],
+    ['2026-12-11T12:00:00Z', 'vor 20 Tagen'],
+    ['2026-08-18T20:00:00Z', 'vor 4 Monaten'],
+    ['2026-01-02T12:00:00Z', 'vor 11 Monaten'],
+    ['2025-12-30T12:00:00Z', 'vor 1 Jahr'],
+    ['2023-06-01T12:00:00Z', 'vor 3 Jahren'],
+  ])('%s → %s', (iso, words) => expect(agoWords(iso, now)).toBe(words))
 })

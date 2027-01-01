@@ -8,8 +8,13 @@ building chip (`components/BuildingFloat`) – on a phone's plan as well since 1
 18: every plan shows the same floating row; it was kept off there from 09.10.2026, when the row was
 chips and the hazard took the room of the Objekt's name – the row is tiles now, each capped). On a
 phone it is part of the one floating row, left of the FAB.
-Closed, it names the hazards as glyph + word («⚠ Gebäude-Info · Gas · PV»), or just «Gebäude-Info»
-(owner pick C8, 05.11.2026). On a PHONE it is the hazard alone again – «⚠ Gas · PV» at 700, or
+It is ONE card with «Personen» (`.wb-join`, 09-whiteboard): two cells on one glass, the building's
+and the persons', each its own button – so «2 nicht gerettet» is in view with the facts open or
+closed. On a tablet the open facts (or the «Personenübersicht») stand on the cells without a gap; on
+a phone the card stands apart, above the tiles. The building's cell names the hazards as glyph +
+word, the PV with its power («⚠ Gas · PV 35.6 kW»), or just «Gebäude-Info», open and closed alike;
+the card above then leaves the PV line out. (On a phone with a second hazard the tile has no room for
+the power, and the card keeps the line.) On a PHONE it is a tile – «⚠ Gas · PV» at 700, or
 (i) «Gebäude» without one, the count badge and the full aria-label/title kept (owner pick 12A,
 14.11.2026: the long amber chip outweighed the row). With nothing entered by hand either – no
 Sofortmassnahme, no Bemerkung, register lines only – it is a tile like the Eintrag FAB: the 22px
@@ -80,7 +85,7 @@ It also skips it on a **phone**'s plan. That row is one line beside the FAB, and
 squeezed the Objekt chip down to its glyph, so «which object are these plans of» went unanswered.
 On a phone the Karte's chip is one tap away.
 
-The card answers «what is this building» from four sources. Each one is optional and fails on its own:
+The card answers «what is this building» from five sources. Each one is optional and fails on its own:
 
 | Half | Source | What it shows | Source line |
 |---|---|---|---|
@@ -88,6 +93,7 @@ The card answers «what is this building» from four sources. Each one is option
 | Plants | BFE `ch.bfe.elektrizitaetsproduktionsanlagen`, joined **by EGID** | «PV 35.6 kW», other plants by their register label | «BFE abgefragt ‹date›» |
 | Modul-1 notes | `ObjectSite.measures` / `remarks` / `measures_source` | the Einsatzobjekt's Sofortmassnahmen and Bemerkungen, one per line | «‹Objekt› · ‹source›», or «‹Objekt› · in der Nähe (‹m› m)» |
 | Last visit | `object_visits` (completed, latest `visited_at`) | «Letzter Objektbesuch ‹date› · ‹n› Mängel» | the date itself |
+| Earlier Einsatz | `incidents` (closed, began before this one; `app/earlier_incident`) | the row «Hier schon im Einsatz»: date · Stichwort · «Gleiches Objekt» or «Gleiche Adresse – Objekt prüfen» | the date itself |
 
 The rules (3am tenet):
 
@@ -108,6 +114,13 @@ The rules (3am tenet):
   already says it («Einfamilienhaus»).
 - **Nothing that nags.** A failed source, a building with no register entry, an object without
   notes draw nothing. A card with nothing to say is not drawn.
+- **«Hier schon im Einsatz» is one row, the latest earlier Einsatz.** Strict: a
+  missing line is harmless, a wrong one is not. With an object picked by hand it is the last Einsatz
+  with the same pick; without one, the last with the same street, exact house number and place (the
+  postcode, or «Oberwil (BL)» on both) – then the row says «Gleiche Adresse – Objekt prüfen». A tap shows date and
+  Stichwort, then the Kurzbericht of that Rapport. An Übung, an open and a later Einsatz never
+  count; an Übung that runs now does show the earlier Einsätze. Only an `editor` or `el` login gets
+  it (roles-and-access › The viewer's window), and the device's copy is shown to those only.
 - The object is the plan rail's (`api/objects · ranked_objects_near`: address match, then the
   nearest within 400 m) or the operator's manual pick. When it was found by distance only, the
   card says «in der Nähe», because a neighbour's gas valve reads exactly like ours.

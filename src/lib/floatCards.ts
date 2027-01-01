@@ -7,7 +7,7 @@
 // the moment it opens it says so here, and every other open card closes itself. A card that does not
 // call it is not closed by the others and does not close them – joining is one line.
 
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useMemo, useRef, type RefObject } from 'react'
 
 const listeners = new Set<(id: string) => void>()
 
@@ -25,4 +25,24 @@ export function useOnlyOpenCard(open: boolean, close: () => void) {
   useEffect(() => {
     if (open) for (const l of [...listeners]) l(id)
   }, [open, id])
+}
+
+/** marks a chip of the floating row (`.wb-botleft`) that opens a card of its own */
+export const cardCell = { 'data-card-cell': '' }
+
+/** the row holds four such chips: the building, «Personen», «Messungen», «Magazin» */
+const OTHERS = [0, 1, 2]
+
+/**
+ * The other card chips of `anchor`'s row, for `useLayer · inside`. A tap on one must not close this
+ * card on the press: the row gets narrower then, and the chip moves away before the finger lifts.
+ * Its click opens the other card, which closes this one (`useOnlyOpenCard`).
+ */
+export function useOtherCells(anchor: RefObject<HTMLElement | null>): RefObject<HTMLElement | null>[] {
+  return useMemo(() => OTHERS.map((i) => ({
+    get current() {
+      const cells = anchor.current?.closest('.wb-botleft')?.querySelectorAll<HTMLElement>('[data-card-cell]') ?? []
+      return [...cells].filter((c) => c !== anchor.current)[i] ?? null
+    },
+  })), [anchor])
 }

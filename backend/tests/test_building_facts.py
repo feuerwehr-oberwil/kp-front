@@ -543,3 +543,113 @@ async def test_upsert_writes_measures_only_when_sent(client, db_session, admin_l
     # an empty string clears
     r = await client.put(f"/api/objects/{oid}", json={"name": "Werkhof Ost", "measures": "", "measures_source": ""})
     assert r.json()["measures"] is None and r.json()["measures_source"] is None
+
+
+# --- «Hier schon im Einsatz» -----------------------------------------------------------------
+
+PAST = datetime(2026, 8, 18, 20, 0, tzinfo=UTC)
+NOW = datetime(2026, 12, 30, 2, 0, tzinfo=UTC)
+
+
+async def _past(db, **kw) -> Incident:
+    base = {
+        "title": "Brand Keller",
+        "status": "abgeschlossen",
+        "started_at": PAST,
+        "map_workspace_json": {"reportMeta": {"summary": "Elektrogerät gelöscht, belüftet."}},
+    }
+    return await _incident(db, **{**base, **kw})
+
+
+async def _earlier(client, inc, **params):
+    r = await client.get(f"/api/incidents/{inc.id}/building", params=params)
+    assert r.status_code == 200, r.text
+    return r.json()["earlier"]
+
+
+async def test_the_latest_earlier_einsatz_with_its_kurzbericht(client, editor, db_session, registers):
+    registers()
+    inc = await _incident(db_session, started_at=NOW)
+    await _past(db_session, title="Ölspur", started_at=datetime(2025, 1, 1, tzinfo=UTC))
+    await _past(db_session)
+    await _login(client, editor)
+    got = await _earlier(client, inc)
+    assert (got["title"], got["match"]) == ("Brand Keller", "address")
+    assert got["started_at"].startswith("2026-08-18")
+    assert got["summary"] == "Elektrogerät gelöscht, belüftet."
+
+
+async def test_the_same_object_is_the_same_pick_by_hand(client, editor, db_session, registers):
+    """Nothing is inferred: neither an object the address names nor this alarm's address counts."""
+    registers()
+    inc = await _incident(db_session, started_at=NOW)
+    ours = await _object(db_session, name="Vorderhaus")
+    other = await _object(db_session, name="Hinterhaus")
+    later = datetime(2026, 10, 1, tzinfo=UTC)
+    await _past(db_session, title="Ohne Wahl", started_at=later)
+    await _past(db_session, title="Hinten", started_at=later, map_workspace_json={"pickedObjectId": str(other.id)})
+    await _login(client, editor)
+    assert await _earlier(client, inc, object=str(ours.id)) is None
+    # the address of that alarm says something else: the pick decides
+    picked = {"pickedObjectId": str(ours.id)}
+    await _past(db_session, title="Vorn", address="Nebenweg 1", map_workspace_json=picked)
+    got = await _earlier(client, inc, object=str(ours.id))
+    assert (got["title"], got["match"], got["summary"]) == ("Vorn", "object", None)
+    # the object is gone: the card shows another one
+    await db_session.delete(ours)
+    await db_session.commit()
+    assert await _earlier(client, inc, object=picked["pickedObjectId"]) is None
+
+
+@pytest.mark.parametrize(
+    ("ours", "theirs", "same"),
+    [
+        ("Hauptstrasse 10, 4104 Oberwil", "Hauptstr. 10 4104 Oberwil", True),
+        ("Oberwil (BL), Hauptstrasse 10, Zentrum", "Oberwil (BL), Hauptstr. 10", True),
+        ("Zentrum AG, Hauptstrasse 10, 4104 Oberwil", "Zentrum AG, Hauptstrasse 10, 4106 Therwil", False),
+        ("Zentrum AG, Hauptstrasse 10", "Zentrum AG, Hauptstrasse 10", False),  # no place
+        ("Hauptstrasse 10, 4104 Oberwil", "Hauptstrasse 10, 8942 Oberwil", False),  # one name, two towns
+        ("Oberwil (BL), Hauptstrasse 10", "Oberwil (ZG), Hauptstrasse 10", False),
+        ("Hauptstrasse 10, 4104 Oberwil", "Hauptstrasse 10a, 4104 Oberwil", False),
+        ("Hauptstrasse 10, 4104 Oberwil", "Hauptstrasse 100, 4104 Oberwil", False),
+        ("Hauptstrasse 10, 4104 Oberwil", "Oberwil (BL), Hauptstrasse 10", False),  # a postcode on one only
+        ("Hauptstrasse 10, 4104 Oberwil", "Hauptstrasse 10, Oberwil", False),
+        ("Hauptstrasse 10, 4104 Oberwil", "Therwil (BL), Hauptstrasse 10, Halle 4104 West", False),
+        ("Hauptstrasse 10, 4104 Oberwil", "Therwil (BL), Hauptstrasse 10, 4104 Oberwil", False),  # two places
+        ("Am Rain 8, 4104 Oberwil", "Amrain 8, 4104 Oberwil", False),
+        ("Halle 3, Hauptstrasse 10, 4104 Oberwil", "Halle 3, Nebenweg 1, 4104 Oberwil", False),  # two houses
+    ],
+)
+@pytest.mark.parametrize("pin", [True, False])
+async def test_the_same_address_is_street_number_and_place(
+    client, editor, db_session, registers, ours, theirs, same, pin
+):
+    registers()
+    at = {} if pin else {"lat": None, "lng": None}
+    inc = await _incident(db_session, started_at=NOW, address=ours, **at)
+    await _object(db_session)
+    await _past(db_session, address=theirs, **at)
+    await _login(client, editor)
+    assert ((got := await _earlier(client, inc)) is not None) is same
+    assert not got or got["match"] == "address"
+
+
+async def test_an_uebung_an_open_and_a_later_one_do_not_count(client, editor, db_session, registers):
+    registers()
+    inc = await _incident(db_session, started_at=NOW)
+    await _past(db_session, is_exercise=True)
+    await _past(db_session, status="offen")
+    await _past(db_session, started_at=datetime(2026, 12, 31, tzinfo=UTC))
+    await _login(client, editor)
+    assert await _earlier(client, inc) is None
+
+
+@pytest.mark.parametrize(("role", "sees"), [("editor", True), ("el", True), ("viewer", False)])
+async def test_who_reads_an_earlier_einsatz(client, editor, db_session, registers, role, sees):
+    registers()
+    inc = await _incident(db_session, started_at=NOW)
+    await _past(db_session)
+    editor.role = role
+    await db_session.commit()
+    await _login(client, editor)
+    assert (await _earlier(client, inc) is not None) is sees

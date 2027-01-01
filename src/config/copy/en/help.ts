@@ -210,11 +210,12 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'The tactical map over the real map background (operational area and surroundings).' },
           { kind: 'list', items: [
             '**Base map** (top of the layers panel) switches the background: Carto, OpenStreetMap or satellite.',
-            '**Views** – the compass (bottom right, on a phone in the tool bar next to Layers) – holds **Face north** (only while the map is turned), **Fit**, **My location**, **Pick coordinates** and the saved views; on a phone **My location** is also a round button on the map; with a mouse **−** and **+** stand beside it. When picking, tap the map to fix a point (LV95 + WGS84).',
+            '**Views** – the compass (bottom right, on a phone in the tool bar next to Layers) – holds **Face north** (only while the map is turned), **Fit**, **My location**, **Pick coordinates** and the saved views; on a phone **My location** is also a round button on the map; with a mouse **−** and **+** stand beside it. When picking, tap the map to fix a point (LV95 + WGS84). **Share point** sends it to a partner as a link – no incident data, no login.',
             '**Weather** stands in the incident bar all the time: temperature, an arrow in the direction the wind is blowing, and its strength – the spread direction at a glance. A tap shows gusts and the direction in degrees.',
             '**Vehicles** appear live via GPS (name + heading), your own position as a calm blue dot.',
             '**Building info** at the bottom left names the hazards of the building at the incident location (⚠ gas · PV) – the number beside it counts the immediate measures – and opens its card: hazards, **Immediate measures** and **Remarks** at the top, the register facts below. The first time this device opens the incident, the card opens by itself so it gets read – the map stays usable. ✕ closes it; after that the chip opens it. A different location or object with content shows it once more.',
             '**People** – the chip appears as soon as a **Rescue** symbol or a collection point is placed, on the map and on every plan. A tap opens the **People overview**: who is missing, trapped or rescued, and how many are at each collection point. A tap on a row shows the symbol.',
+            '**Station** – the chip appears as soon as Attendance has somebody at the station. It counts them; a tap shows the names.',
           ] },
         ],
       },

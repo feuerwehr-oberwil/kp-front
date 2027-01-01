@@ -1315,7 +1315,7 @@
   .fab-locate[data-on-me] { color: var(--blue-strong); }
   .fab-locate .i { width: 24px; height: 24px; }
   .fab-locate[data-float-placed] { bottom: calc(var(--float-floor) + var(--row-lift, 0px)); }
-  .app:has(.ctx, .wb-georef-dock, .wb-dock, .sel-bar, [data-float-stack], .wb-pill-card, .ip-menu, .wb-botleft [role="dialog"]) .fab-locate, .phone-georef .fab-locate { display: none; }
+  .app:has(.ctx, .wb-georef-dock, .wb-dock, .sel-bar, .coord-read, [data-float-stack], .wb-pill-card, .ip-menu, .wb-botleft [role="dialog"]) .fab-locate, .phone-georef .fab-locate { display: none; }
   .fab-entry.rec { min-height: var(--float-h); padding-top: 0; padding-bottom: 0; }
 
   /* a tool's option dock does not hide the FAB (B+, owner pick 14, 17.11.2026): the dock HUGS its

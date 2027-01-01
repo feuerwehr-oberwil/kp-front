@@ -18806,6 +18806,57 @@
         "title": "BootTiming",
         "description": "One launch: milliseconds since navigation start per boot milestone (lib/bootTiming)."
       },
+      "BuildingEarlierOut": {
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "object",
+              "address"
+            ],
+            "title": "Match"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at",
+          "title",
+          "match"
+        ],
+        "title": "BuildingEarlierOut",
+        "description": "«Hier schon im Einsatz»: the latest earlier Einsatz at this building (app/earlier_incident)."
+      },
       "BuildingFloorFlatsOut": {
         "properties": {
           "level": {
@@ -19174,6 +19225,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/BuildingVisitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "earlier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildingEarlierOut"
               },
               {
                 "type": "null"

@@ -130,7 +130,9 @@ the tile cannot probe which Einsätze there were. One check for every route:
 `get_current_user` → `auth/viewer_scope · enforce_viewer_window`; the list uses
 `viewer_window_clause`, the same condition in SQL. A reopened Einsatz is running again and
 readable. `editor`, `el`, the deployment admin and link sessions are untouched. «Karte &
-Objekte» is station data, not an Einsatz, and stays fully readable.
+Objekte» is station data, not an Einsatz, and stays fully readable. The Gebäude card's «Hier schon
+im Einsatz» quotes ANOTHER Einsatz with its Kurzbericht, so `GET …/building` answers `earlier: null`
+to a viewer and to every link session; only `editor` and `el` read it.
 
 The service worker asks the server for every viewer incident attachment, including thumbnails.
 A closure or a shorter history window takes effect on the next request. Opening these files as
