@@ -34,7 +34,8 @@ it does not run on a standby box either: an Ereignis the box leads is «paused»
 | People, contact (who called, or the Kontaktperson, with the number), address, photos | both |
 
 Notes, Verlauf, Atemschutz and Trupps, material and priority never travel. Of an
-Einsatz that nobody used there, KP Front says only when the first vehicle arrived, so that KP Rück works as without it.
+Einsatz that nobody used there, KP Front says only its address and when the first vehicle arrived, so that KP Rück works
+as without it.
 
 - **KP Front writes the Rapport** of a connected Einsatz it is used for. KP Rück asks for no second
   one and keeps the card in its list «Rapporte», marked «in KP Front offen», until it is complete. After 15 minutes
