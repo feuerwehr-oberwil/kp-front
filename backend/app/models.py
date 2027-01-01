@@ -866,6 +866,22 @@ class IncidentArchiveDelivery(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class KpRueckDelivery(Base):
+    """The outbox row of an Einsatz opened by hand that goes to KP Rück (app/kp_rueck_send.py)."""
+
+    __tablename__ = "kp_rueck_deliveries"
+
+    incident_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    #: pending | sent | known (KP Rück handed it over itself) | failed
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: failed tries since the last answer
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: the address KP Rück has: another one on the Einsatz is sent again
+    sent_address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class IncidentArchiveReport(Base):
     """The newest Rapport-PDF KP Front composed for an Einsatz – the copy the Einsatz-Ablage
     files (docs/incident-archive.md). Kept only while the Ablage is switched on; one row per

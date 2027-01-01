@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import alarm_update, audit, workspace_changes
+from .. import alarm_update, audit, kp_rueck_send, workspace_changes
 from ..alarms import (
     HANDOVER_ROW_PREFIX,
     create_incident_from_alarm,
@@ -188,6 +188,12 @@ async def _incident_for_upstream(db: AsyncSession, source: str, ref: str) -> Inc
     divera_id = _divera_id(source, ref)
     if divera_id is not None:
         return await incident_for_divera_alarm(db, divera_id)
+    if source == kp_rueck_send.SOURCE:
+        # KP Rück hands back a card that came from here: its alarm id is our own Einsatz id.
+        try:
+            return await db.get(Incident, uuid.UUID(ref))
+        except ValueError:
+            return None
     return await find_by_source_ref(db, source, ref)
 
 

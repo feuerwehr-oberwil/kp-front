@@ -4,15 +4,19 @@ A single standalone backend for kp-front. Same-origin in production (FastAPI ser
 the SPA), so there is no CORS config and cookies are SameSite=Lax.
 """
 
+import logging
 import os
 import secrets
 import sys
 from datetime import timedelta
 
+import httpx
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .offsite_store import PUBLIC_KEY
+
+logger = logging.getLogger(__name__)
 
 
 def is_production() -> bool:
@@ -61,6 +65,15 @@ def offsite_backup_allowed() -> bool:
     production: a staging copy or a second Railway environment can carry its variables."""
     environment = os.getenv("RAILWAY_ENVIRONMENT_NAME") or os.getenv("RAILWAY_ENVIRONMENT") or "production"
     return is_production() and not is_staging() and environment.strip().lower() == "production"
+
+
+def _safe_target(url: str) -> bool:
+    try:
+        parsed = httpx.URL(url)
+    except httpx.InvalidURL:
+        return False
+    local = parsed.host in ("localhost", "127.0.0.1", "::1")
+    return bool(parsed.host) and (parsed.scheme == "https" or (parsed.scheme == "http" and local))
 
 
 class Settings(BaseSettings):
@@ -308,6 +321,29 @@ class Settings(BaseSettings):
     # --- Generic alarm intake (POST /api/alarms, non-Divera alerting systems) ---
     # Fail-closed: unset → the endpoint answers 403. Setting the secret IS the opt-in.
     alarm_webhook_secret: str = ""
+    # An Einsatz opened by hand goes to KP Rück's alarm intake (app/kp_rueck_send.py). The URL is that
+    # endpoint in full (https://<kp-rueck>/api/alarms), the secret KP Rück's own alarm webhook
+    # secret. Both empty = nothing is sent; one alone too, with a warning in the log.
+    kp_rueck_alarm_url: str = ""
+    kp_rueck_alarm_secret: str = ""
+
+    @model_validator(mode="after")
+    def _kp_rueck_pair(self) -> "Settings":
+        """A half or unusable pair switches the sending off with a warning. It never stops the start:
+        this app carries alarms. https, because the secret and the Einsatz travel to that address;
+        plain http only to this machine (a test)."""
+        url, secret = self.kp_rueck_alarm_url.strip(), self.kp_rueck_alarm_secret.strip()
+        problem = None
+        if bool(url) != bool(secret):
+            problem = f"{'KP_RUECK_ALARM_SECRET' if url else 'KP_RUECK_ALARM_URL'} is missing"
+        elif url and not _safe_target(url):
+            problem = "KP_RUECK_ALARM_URL is no https address"
+        if problem:
+            logger.warning("No Einsatz goes to KP Rück: %s", problem)
+            url = secret = ""
+        self.kp_rueck_alarm_url, self.kp_rueck_alarm_secret = url, secret
+        return self
+
     # Public origin of this deployment (e.g. https://front.example.org) — used to compose
     # absolute links in outbound webhooks (capture URL on the alarm slip). Empty = links omitted.
     public_url: str = ""

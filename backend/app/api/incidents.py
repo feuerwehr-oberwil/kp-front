@@ -21,7 +21,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from .. import alarm_update, audit, incident_archive, live_wait, storage, workspace_changes
+from .. import alarm_update, audit, incident_archive, kp_rueck_send, live_wait, storage, workspace_changes
 from .. import personnel as personnel_svc
 from ..alarm_validation import validate_trupp
 from ..alarms import find_by_source_ref, is_demo_deployment, kp_rueck_numbers, lock_alarm_identity
@@ -400,6 +400,7 @@ async def create_incident(
     from ..webhooks import notify_incident_created
 
     await notify_incident_created(db, inc)
+    await kp_rueck_send.enqueue(db, inc)
     await db.refresh(inc)
     return inc
 
@@ -1016,6 +1017,7 @@ async def patch_incident(
             user_id=user.id,
             payload={"exercise": data["is_exercise"]},
         )
+        await kp_rueck_send.enqueue(db, inc)
     if "report_done_at" in data and data["report_done_at"] != report_done_before:
         await audit.append_event(
             db,

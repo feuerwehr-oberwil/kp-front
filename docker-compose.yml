@@ -135,6 +135,9 @@ services:
       # Generic alarm intake (POST /api/alarms) for non-Divera alerting systems.
       # Empty = endpoint disabled (fail-closed).
       ALARM_WEBHOOK_SECRET: ${ALARM_WEBHOOK_SECRET:-}
+      # An Einsatz opened by hand goes to KP Rück's alarm intake. Both empty = nothing is sent.
+      KP_RUECK_ALARM_URL: ${KP_RUECK_ALARM_URL:-}
+      KP_RUECK_ALARM_SECRET: ${KP_RUECK_ALARM_SECRET:-}
       # Public origin (https://front.example.org) for absolute links in outbound webhooks
       # and capture posters. Empty = links omitted.
       PUBLIC_URL: ${PUBLIC_URL:-}

@@ -30,6 +30,9 @@ Nachalarm, automatic archival (untouched, stale, and an Übung idle for `alarms.
 two rows are ALL the Verlauf learns of a presentation: its pointers and views are never recorded
 ([`presentation.md`](presentation.md)).
 
+An Einsatz opened by hand that goes to KP Rück writes «An KP Rück gesendet», «Neue Adresse an KP Rück
+gesendet», or that it did not get there (`backend/app/kp_rueck_send.py`).
+
 When an editor [confirms a duplicate](sync-and-offline.md#the-model), one system row links
 to the tablet's original record. The PDF shows the Verlauf, Lagekarte and photos.
 The ZIP preserves the original data and files. Individual entries stay in the Beilage.
