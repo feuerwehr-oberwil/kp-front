@@ -1,26 +1,25 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { BoardAnno, BoardTool } from '../types'
+import type { BoardTool } from '../types'
 import { useHouseSwitch } from './houseFace'
 
-const symbol = (id: string, floor = 1): BoardAnno => ({ id, kind: 'symbol', floor, x: 0.5, y: 0.5 })
 const start = () => {
   const leave = vi.fn(), comeBack = vi.fn()
-  let now = { tool: 'pan' as BoardTool, shown: true, settled: true, annos: [symbol('old')], leave, comeBack }
+  let now = { tool: 'pan' as BoardTool, shown: true, settled: true, leave, comeBack }
   const { rerender, result } = renderHook((p: typeof now) => useHouseSwitch(p), { initialProps: now })
   return { leave, comeBack, result, set: (p: Partial<typeof now>) => { now = { ...now, ...p }; rerender(now) } }
 }
 
-it('comes back with what was placed, once its details are closed', () => {
+it('comes back once the symbol is placed and its details are closed', () => {
   const { leave, comeBack, set } = start()
   set({ tool: 'symbol', settled: false })
   expect(leave).toHaveBeenCalledOnce()
   set({ shown: false })
-  set({ tool: 'pan', annos: [symbol('old'), symbol('new', 3)] }) // placed, and selected
+  set({ tool: 'pan' }) // placed, and selected
   expect(comeBack).not.toHaveBeenCalled()
   set({ settled: true })
-  expect(comeBack.mock.calls).toEqual([[[symbol('new', 3)]]])
+  expect(comeBack).toHaveBeenCalledOnce()
   // later work on the sheets does not open it again
   set({ settled: false }); set({ settled: true })
   expect(comeBack).toHaveBeenCalledOnce()

@@ -36,7 +36,7 @@ const RISE_MS = 420, OPEN_MS = 260, WAIT_MS = 300
  * making room over another storey, turning and coming near under the fingers (lib/useHousePress). It paints
  * (lib/housePaint) when something moved or changed, and never otherwise.
  */
-export function useHouseStage({ house, pictures, marks, ink, risers, open, night, board, inset, phone, sheet, aside, from, viewRef, controlsRef, onTurned, onOpen }: {
+export function useHouseStage({ house, pictures, marks, ink, risers, open, night, board, inset, phone, sheet, from, viewRef, controlsRef, onTurned, onOpen }: {
   house: House
   pictures: ReadonlyMap<string, HousePicture>
   /** in the order of the mark layer's children */
@@ -51,8 +51,6 @@ export function useHouseStage({ house, pictures, marks, ink, risers, open, night
   phone: boolean
   /** the width a shape is laid out at (housePaint · placeMarks) */
   sheet: number
-  /** there are marks for the list beside the house */
-  aside: boolean
   from?: HouseFrom | null
   /** how the house was looked at last, kept by the board: a house that comes back stands as it was left */
   viewRef: RefObject<HouseView | null>
@@ -87,7 +85,8 @@ export function useHouseStage({ house, pictures, marks, ink, risers, open, night
   // on a phone the switch stands over the house, elsewhere beside it; the hint has its line under it
   const edge = { left: size.list + (phone ? 12 : 24), right: size.w - inset.right - (phone ? 12 : 24), top: inset.top + (inset.sideways ? 4 : phone ? 64 : 16), bottom: size.h - inset.bottom - (phone ? 16 : 32) }
   const roomy = edge.right - edge.left >= ROOMY
-  const lane = { ...edge, left: edge.left + (roomy ? NAMES : 0), right: edge.right - (aside ? (roomy ? SIDE_NAMES : SIDE_GLYPHS) : 0) }
+  // the rows' room is kept without a row too: the first symbol must not move the house
+  const lane = { ...edge, left: edge.left + (roomy ? NAMES : 0), right: edge.right - (roomy ? SIDE_NAMES : SIDE_GLYPHS) }
   // the rows begin under the switch «Blätter | 3D»
   const side = { ...edge, top: Math.max(edge.top, inset.top + (inset.sideways ? 0 : 64)), names: roomy }
   const aim = (): Look => ({

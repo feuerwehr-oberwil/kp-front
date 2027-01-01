@@ -46,7 +46,7 @@ so this file – not the log – is the record of what shipped up to that point.
 ### Changed
 
 - **The Gebäude in 3D can be zoomed.** Two fingers zoom, move and turn it, and near enough the plan of the open storey
-  is sharp enough to read. Each symbol and Trupp stands beside the house with a line to its spot, so that none covers
+  is sharp enough to read. Symbols and Trupps stand beside the house with a line to their spot, so that none covers
   another; on a tablet the symbols and storeys carry their names. After «Symbol» the house comes back as it was.
 - **Fewer buttons on «Karte & Objekte».** «Punkt setzen» is gone: press and hold the map to set a point, now on a
   building too (with a mouse: right-click). «Ansichten» is gone: «Mein Standort» goes to your position, and a second

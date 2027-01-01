@@ -29,34 +29,30 @@ export function useHouseFace(incidentId: string | undefined, house: House | null
 
 /**
  * An armed tool leaves the house: the sheet it works on comes up. «Symbol» is only a visit to the sheet –
- * once it is put down and nothing is selected any more, `comeBack` gets the symbols that were not there
- * before, and the house shows where they stand. Any other tool stays on the sheet, and so does a visit that
+ * once it is put down and nothing is selected any more, the house comes back. Any other tool stays on the sheet, and so does a visit that
  * `stay` ended.
  */
-export function useHouseSwitch({ tool, shown, settled, annos, leave, comeBack }: {
+export function useHouseSwitch({ tool, shown, settled, leave, comeBack }: {
   tool: BoardTool
   /** the house is the face that is shown */
   shown: boolean
   /** no tool is armed and nothing is selected */
   settled: boolean
-  annos: readonly BoardAnno[]
   leave: () => void
-  comeBack: (placed: BoardAnno[]) => void
+  comeBack: () => void
 }): { stay: () => void } {
-  /** the marks there were when the visit began */
-  const visit = useRef<ReadonlySet<string> | null>(null)
-  const now = useLatest({ annos, leave, comeBack })
+  const visit = useRef(false)
+  const now = useLatest({ leave, comeBack })
   const armed = tool !== 'pan'
   useEffect(() => {
     if (!armed) return
-    if (shown) { visit.current = tool === 'symbol' ? new Set(now.current.annos.map((a) => a.id)) : null; now.current.leave() }
-    else if (tool !== 'symbol') visit.current = null
+    if (shown) { visit.current = tool === 'symbol'; now.current.leave() }
+    else if (tool !== 'symbol') visit.current = false
   }, [armed, shown, tool, now])
   useEffect(() => {
-    const before = visit.current
-    if (!settled || !before) return
-    visit.current = null
-    now.current.comeBack(now.current.annos.filter((a) => a.kind === 'symbol' && !before.has(a.id)))
+    if (!settled || !visit.current) return
+    visit.current = false
+    now.current.comeBack()
   }, [settled, now])
-  return { stay: () => { visit.current = null } }
+  return { stay: () => { visit.current = false } }
 }

@@ -166,7 +166,7 @@ the sheets back. «Symbol» is only a visit: once it is placed and its details a
 down, the house comes back as it was left (`lib/houseFace · useHouseSwitch`).
 
 - **Hands** (`lib/useHousePress`): two fingers zoom, move and turn at once. One finger turns and tilts the
-  whole house, and moves the plan when near, as on the Karte. The wheel zooms, the right mouse button
+  whole house, and moves the plan once it is zoomed in, as on the Karte. The wheel zooms, the right mouse button
   always turns. What a finger took stays under it (`lib/house · viewHolding`); «Einpassen» shows the whole
   house from where it opened.
 - **Near** (1.6×), the open storey gets a sharp picture and the storeys over it turn clear.
@@ -178,7 +178,7 @@ down, the house comes back as it was left (`lib/houseFace · useHouseSwitch`).
   building, and one drawn from an outline, keeps the sheets and shows no switch. Setting the missing
   join in the admin gives it the switch.
 - **A symbol or a Trupp stands in a row beside the house**, with a line to its spot, so that none covers
-  another (`lib/houseSide`). Without room for all rows the open storey's get them and the others stand on
+  another (`lib/houseSide`); one that points somewhere (a door, a fan) has none, it lies on the plan. Without room for all rows the open storey's get them and the others stand on
   their spot; a spot out of sight has no row. Where there is room, the rows and the storeys carry names.
 - **The marks are the sheet's own** (`PlanAnno`), on every storey, whichever is open. Lines, areas,
   circles and trails are cut to the storey like on the sheet; a line that climbs gets a dotted riser.

@@ -76,7 +76,6 @@ export function BuildingHouse({ house, annos, trupps, hiddenTrails, ghostTrails,
 
   const { stage, canvas, markLayer, list, names, near, room, roomy, press } = useHouseStage({
     house, pictures, marks: standing, ink, risers, open, night, board, inset, phone, sheet: plane(phone), from, viewRef, controlsRef, onTurned, onOpen,
-    aside: marks.some((m) => m.beside),
   })
 
   const own: PlanAnnoBoard = useMemo(() => ({

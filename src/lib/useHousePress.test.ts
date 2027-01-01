@@ -10,7 +10,7 @@ el.setPointerCapture = () => {}
 let near = false
 const hands = { view: () => HOUSE_VIEW, isNear: () => near, under: (at: [number, number]) => at, hold: vi.fn(), zoomAt: vi.fn(), turn: vi.fn(), rest: vi.fn(), tap: vi.fn() }
 const press = () => renderHook(() => useHousePress({ current: el }, hands)).result.current
-const at = (pointerId: number, x: number, y: number, button = 0) => ({ pointerId, clientX: x, clientY: y, button, type: 'pointer', currentTarget: el }) as unknown as PointerEvent<HTMLElement>
+const at = (pointerId: number, x: number, y: number, button = 0) => ({ pointerId, clientX: x, clientY: y, button, type: 'pointerup', currentTarget: el }) as unknown as PointerEvent<HTMLElement>
 
 beforeEach(() => { near = false; vi.clearAllMocks() })
 afterEach(cleanup)

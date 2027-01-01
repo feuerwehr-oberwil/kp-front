@@ -76,7 +76,7 @@ export function useHousePress(stage: RefObject<HTMLElement | null>, hands: Hands
     if (!fingers.current.delete(e.pointerId)) return
     take()
     if (fingers.current.size) return
-    if (moved.current || e.type === 'pointercancel' || e.button === 2) hands.rest()
+    if (moved.current || e.type !== 'pointerup' || e.button === 2) hands.rest()
     else hands.tap(spotOf(e))
   }
   const wheel = useLatest((e: WheelEvent) => {
@@ -94,5 +94,5 @@ export function useHousePress(stage: RefObject<HTMLElement | null>, hands: Hands
     el?.addEventListener('contextmenu', noMenu)
     return () => { el?.removeEventListener('wheel', turn); el?.removeEventListener('contextmenu', noMenu) }
   }, [stage, wheel])
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp }
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onLostPointerCapture: onPointerUp }
 }

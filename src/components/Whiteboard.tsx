@@ -924,8 +924,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** level with the rails on a tablet, which stand 10px under the lane's edge */
   const facesTop = laneTop + (isPhone ? 0 : 10)
   const houseControlsRef = useRef<HouseControls | null>(null)
-  /** how the house was looked at, and its open storey, when a tool brought the sheets */
-  const houseView = useRef<HouseView | null>(null), houseLeft = useRef<number | null>(null)
+  /** how the house was looked at when a tool brought the sheets, and the storey it comes back on: the one it
+   *  was left on, or that of the symbol placed since */
+  const houseView = useRef<HouseView | null>(null), houseStoreyNext = useRef<number | null>(null)
   const [houseTurned, setHouseTurned] = useState(false)
   const houseFrom = useMemo(() => {
     const fit = mapSpot && building ? stackGroundFit(building, floorPack?.fit) : null
@@ -1639,7 +1640,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     tool, setTool, pending, pendingLabel, pendingShape, placeLock, setPaletteOpen, stack, drawings: storeyDrawings,
     toNorm, toClient, boardUnit, geo, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, inkTapRef: inkTap,
     planDraft, rotor, measure: planMeasure, rotPlacing, rotStart, setRotStart, rotN, noteDefaults, txtBase, setNotePanelId, setNotePlacedId,
-    sym, onRecent, annos, trupps, placedTeamNames, onLinkTrupp, setTruppPick, add, log, setSelId,
+    sym, onRecent, annos, trupps, placedTeamNames, onLinkTrupp, setTruppPick, log, setSelId,
+    add: (a) => { houseStoreyNext.current = a.floor ?? 0; add(a) },
     tapZoomPress: (e, allow) => tapZoomPress(e, allow),
     tapZoomOwns: (id) => tapZoomOwns(id),
   })
@@ -2019,16 +2021,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  the sheet is where something is then marked on it. */
   const houseToSheets = () => {
     const storey = houseStorey
-    houseLeft.current = storey
+    houseStoreyNext.current = storey
     setHouseStorey(null)
     if (storey == null || !allFloorsTTB.includes(storey)) return
     if (hiddenFloors.includes(storey)) revealFloor(storey)
     centerOnceLaidOut(0.5, 0.5, storey, 'storey')
   }
   const houseVisit = useHouseSwitch({
-    tool, shown: !!house && houseStorey != null, settled: tool === 'pan' && selId == null && !selIds.length, annos, leave: houseToSheets,
-    // as it was left, on the storey of what was placed
-    comeBack: (placed) => { if (house) setHouseStorey(placed[placed.length - 1]?.floor ?? houseLeft.current) },
+    tool, shown: !!house && houseStorey != null, settled: tool === 'pan' && selId == null && !selIds.length, leave: houseToSheets,
+    comeBack: () => { if (house) setHouseStorey(houseStoreyNext.current) },
   })
   const sheetsToHouse = () => {
     if (!house) return
