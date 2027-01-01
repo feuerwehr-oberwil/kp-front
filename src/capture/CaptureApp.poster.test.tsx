@@ -384,6 +384,18 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(await screen.findByText(`Wasser im Keller: ${C.partnerOrg}: Elektra`)).toBeTruthy()
   })
 
+  it('a tap out of a search hands the field back, empty and focused, for the next name', async () => {
+    render(<CaptureApp />)
+    const search = await screen.findByPlaceholderText<HTMLInputElement>(C.searchName)
+    fireEvent.change(search, { target: { value: name } })
+    fireEvent.click(screen.getByText(A.ortScene))
+    expect([search.value, document.activeElement]).toEqual(['', search])
+    await screen.findAllByText(C.presentCount.replace('{n}', '1'))
+    fireEvent.change(search, { target: { value: 'Gast Muster' } })
+    fireEvent.click(screen.getByRole('button', { name: /Gast Muster/ }))
+    expect([search.value, document.activeElement]).toEqual(['', search])
+  })
+
   it('goes straight to the chosen place, expands without writing, and undoes a departure', async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(A.ortScene))

@@ -63,6 +63,15 @@ export function PersonenSection({
   const A = appConfig.copy.anwesenheit
   const [expanded, setExpanded] = useState<string | null>(null)
 
+  // As in the app's Anwesenheit: people are found by typing one name after the other, so a tap out of
+  // a search hands the field back, empty and focused. Inside the tap, or the phone's keys go down.
+  const [searchField, setSearchField] = useState<HTMLInputElement | null>(null)
+  const nextSearch = () => {
+    if (!search) return
+    setSearch('')
+    searchField?.focus()
+  }
+
   // Bind the action to the exact record on screen, including across a confirmation or retry.
   const change = async (p: CapturePerson, target: AttendanceTarget) => {
     const name = p.display_name
@@ -71,6 +80,7 @@ export function PersonenSection({
       confirmLabel: C.removeAttendance, danger: true,
     })) return
     setExpanded(null)
+    if (target !== 'remove') nextSearch()
     await run({ kind: 'setAttendance', personId: p.id, name, target, expected: attendance[p.id], vonIso: alarm })
   }
 
@@ -84,7 +94,7 @@ export function PersonenSection({
         </IconButton>
       </div>
       <div className="cv-search-row cv-sticky-search">
-        <SearchField className="cv-search" placeholder={C.searchName} aria-label={C.searchName} value={search} onChange={(value) => { setExpanded(null); setSearch(value) }} />
+        <SearchField ref={setSearchField} className="cv-search" placeholder={C.searchName} aria-label={C.searchName} value={search} onChange={(value) => { setExpanded(null); setSearch(value) }} />
         {/* Keep an active filter reachable even after the last recorded person is removed. */}
         {(recordedCount > 0 || onlyRecorded) && (
           <button type="button" className={cx(c.iconBtn, onlyRecorded && c.iconBtnOn)}
@@ -168,7 +178,7 @@ export function PersonenSection({
             carries the typed name itself, so it says what the tap will do instead of
             opening a second field to ask for the name again. */}
         {guestOffer && (
-          <Button disabled={busy} icon={<Icon id="plus" />} onClick={() => { void addGuest(guestOffer) }}>
+          <Button disabled={busy} icon={<Icon id="plus" />} onClick={() => { void addGuest(guestOffer); nextSearch() }}>
             <span>{fillTemplate(A.addGuest, { name: guestOffer })}</span>
           </Button>
         )}
