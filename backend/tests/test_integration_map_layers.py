@@ -1,0 +1,68 @@
+"""KP Rück's copy of the map layers and the offline map over the integration key."""
+
+import json
+
+import pytest
+
+from app import storage
+from app.models import ReferenceDataset
+from tests.ov_support import INTEGRATION_KEY, bearer, set_config, set_key
+
+LIST = "/api/integrations/map-layers"
+PIPES = json.dumps(
+    {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": None}]}
+).encode()
+
+pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture
+async def layers(db_session, tmp_path, monkeypatch):
+    """One pipe layer with its file, one without, one of a map service, and the base map's slice."""
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
+    await set_config(
+        db_session,
+        {"enabled": False},
+        referenceLayers=[
+            {"id": "pipes", "group": "Wasser", "label": "Leitungen", "kind": "geojson", "color": "#0f52b5"}
+            | {"geojson": "/api/reference/geo:pipes?v=3", "vectorKind": "line"},
+            {"id": "gone", "group": "Gas", "label": "Leitungen", "geojson": "/api/reference/geo:gone?v=1"},
+            {"id": "flood", "group": "Gefahren", "label": "Hochwasser", "kind": "wms"}
+            | {"tiles": ["https://maps.example.test/wms?bbox={bbox-epsg-3857}"], "autoActivate": ["Elementarereignis"]},
+        ],
+    )
+    for name, data, version in (("geo:pipes", PIPES, 3), ("geo:private", b"{}", 1), ("map:base", b"slice", 2)):
+        key = f"reference/{name.replace(':', '-')}"
+        storage.put_bytes(key, data)
+        db_session.add(
+            ReferenceDataset(id=name, kind="geojson", storage_key=key, size_bytes=len(data), current_version=version)
+        )
+    await db_session.commit()
+
+
+async def test_needs_the_key(client, layers, db_session):
+    assert (await client.get(LIST, headers=bearer())).status_code == 403
+    await set_key(db_session)
+    assert (await client.get(LIST)).status_code == 401
+    assert (await client.get(f"{LIST}/files/geo:pipes")).status_code == 401
+    assert INTEGRATION_KEY not in (await client.get(LIST, headers=bearer())).text
+
+
+async def test_lists_what_can_be_copied_without_the_objektbesuche(client, layers, db_session):
+    await set_key(db_session)
+    body = (await client.get(LIST, headers=bearer())).json()
+    assert [layer["id"] for layer in body["layers"]] == ["pipes", "flood"]
+    pipes, flood = body["layers"]
+    assert (pipes["file"]["dataset_id"], pipes["file"]["version"]) == ("geo:pipes", 3)
+    assert pipes["file"]["updated_at"] and pipes["tiles"] is None
+    assert flood["file"] is None and flood["autoActivate"] == ["Elementarereignis"]
+    assert [m["dataset_id"] for m in body["maps"]] == ["map:base"]
+
+
+async def test_sends_only_listed_files(client, layers, db_session):
+    await set_key(db_session)
+    got = await client.get(f"{LIST}/files/geo:pipes?v=3", headers=bearer())
+    assert got.status_code == 200 and got.content == PIPES
+    assert (await client.get(f"{LIST}/files/map:base", headers=bearer())).content == b"slice"
+    for other in ("geo:private", "geo:gone", "gwr", "map:photo"):
+        assert (await client.get(f"{LIST}/files/{other}", headers=bearer())).status_code == 404

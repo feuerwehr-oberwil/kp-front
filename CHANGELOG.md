@@ -42,6 +42,9 @@ so this file – not the log – is the record of what shipped up to that point.
 - **An Einsatz opened by hand arrives in KP Rück by itself**, like an alarm, with nothing to type twice. A new address
   follows it. An Übung stays here. Off until `KP_RUECK_ALARM_URL` and `KP_RUECK_ALARM_SECRET` are set. Additive
   migration, runs on boot.
+- **KP Rück can copy the map layers and the offline map from here**, with the key of the Objektbesuche integration
+  (`GET /api/integrations/map-layers`, read only). ⚠️ Utility cadastre can be under a data agreement: whoever holds
+  this key can now read those layers.
 
 ### Changed
 
