@@ -54,7 +54,8 @@ function MagazinCard({ people }: { people: MagazinPerson[] }) {
   return (
     <div className={cx(r.pop, s.card)} role="dialog" aria-label={A.magazinTitle}>
       <div className={s.title}><b>{A.magazinTitle}</b><span>{A.magazinSource}</span></div>
-      <div className={cx(s.scroll, edges)} ref={scroll}>
+      {/* rows with nothing to press: the list itself takes the focus, so the arrow keys scroll it */}
+      <div className={cx(s.scroll, edges)} ref={scroll} role="group" aria-label={A.magazinTitle} tabIndex={0}>
         <ListCard look="rail">
           {people.map((p) => <ListRow key={p.id} title={p.displayName} end={rankAbbr(p.rank)} />)}
         </ListCard>
