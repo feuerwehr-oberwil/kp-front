@@ -3567,7 +3567,8 @@ function IncidentWorkspaceView({
         roster, addRecent, user, emit, planStacks, planFocus, onPlanUnfolded, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
-        readingsChip: replayActive ? null : <><ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} /><PersonsChip overview={persons} compact={isPhone} onGo={goToReading} /></>,
+        readingsChip: replayActive ? null : <ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} />,
+        personsChip: replayActive ? null : <PersonsChip overview={persons} compact={isPhone} onGo={goToReading} />,
         presentation: presentation.board,
       }} />
 

@@ -26,11 +26,19 @@ import s from './BuildingCard.module.css'
  * open, the disclaimer stood between Sofortmassnahmen and the facts; it was open since sweep
  * 30.10.2026 #6). BuildingFloat mounts the card only while open, so every open starts here.
  */
-export function BuildingCard({ info, onClose }: { info: BuildingInfo | null; onClose?: () => void }) {
+export function BuildingCard({ info, onClose, pvSaid = false }: {
+  info: BuildingInfo | null
+  onClose?: () => void
+  /** the cell under the card names the PV with its power (BuildingFloat): no line of its own here,
+   *  unless it would be the card's only fact */
+  pvSaid?: boolean
+}) {
   const [hint, setHint] = useState(false)
   if (!info || !hasBuildingContent(info)) return null
   const C = appConfig.copy.building
-  const chips = buildingChips(info)
+  const all = buildingChips(info)
+  const rest = pvSaid ? all.filter((c) => c.key !== 'pv') : all
+  const chips = rest.length ? rest : all
   // the hazards first inside «Gebäude», then the facts
   const lines = [...chips.filter((c) => c.hazard), ...chips.filter((c) => !c.hazard)]
   const sources = buildingSources(info)

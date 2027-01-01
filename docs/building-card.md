@@ -8,8 +8,13 @@ building chip (`components/BuildingFloat`) – on a phone's plan as well since 1
 18: every plan shows the same floating row; it was kept off there from 09.10.2026, when the row was
 chips and the hazard took the room of the Objekt's name – the row is tiles now, each capped). On a
 phone it is part of the one floating row, left of the FAB.
-Closed, it names the hazards as glyph + word («⚠ Gebäude-Info · Gas · PV»), or just «Gebäude-Info»
-(owner pick C8, 05.11.2026). On a PHONE it is the hazard alone again – «⚠ Gas · PV» at 700, or
+It is ONE card with «Personen» (`.wb-join`, 09-whiteboard): two cells on one glass, the building's
+and the persons', each its own button – so «2 nicht gerettet» is in view with the facts open or
+closed. On a tablet the open facts (or the «Personenübersicht») stand on the cells without a gap; on
+a phone the card stands apart, above the tiles. The building's cell names the hazards as glyph +
+word, the PV with its power («⚠ Gas · PV 35.6 kW»), or just «Gebäude-Info», open and closed alike;
+the card above then leaves the PV line out. (On a phone with a second hazard the tile has no room for
+the power, and the card keeps the line.) On a PHONE it is a tile – «⚠ Gas · PV» at 700, or
 (i) «Gebäude» without one, the count badge and the full aria-label/title kept (owner pick 12A,
 14.11.2026: the long amber chip outweighed the row). With nothing entered by hand either – no
 Sofortmassnahme, no Bemerkung, register lines only – it is a tile like the Eintrag FAB: the 22px

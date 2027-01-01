@@ -9,9 +9,10 @@
 .badge { flex: none; min-width: 12px; padding: 0 var(--sp-1); border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber);
   font: var(--fw-heavy) var(--fs-1)/20px var(--body); font-variant-numeric: tabular-nums; text-align: center; }
 .badge.none { background: var(--hover); color: inherit; }
-/* «· 1 nicht gerettet»: the words around the number, gone where the row has no room (useWordsIfRoom) */
-.more { flex: none; }
-.anchor[data-short] .more { display: none; }
+/* «Personen · 1 nicht gerettet»: the name goes where the row has no room (useWordsIfRoom), what the
+   number counts never does */
+.name, .says { flex: none; }
+.anchor[data-short] .name { display: none; }
 /* on a phone's tile the number IS the glyph band (09-whiteboard · .wb-tile: 22px over the word) */
 @media (--phone) { .anchor :global(.wb-tile) > .badge { align-self: center; justify-self: center; font-size: var(--fs-1); line-height: 18px; } }
 
@@ -19,14 +20,19 @@
    the top bar – a school has 14 rows. Its foot is the row's (16px) + the chip + the gap, counted
    from the bottom, as the Gebäude card's (BuildingFloat.module.css · .pop). While it is open the
    ROW stands over the phone's wind chip, as for that card. */
-:global(.wb-botleft):has(> .anchor > .card) { z-index: var(--z-map-card); }
+:global(.wb-botleft):has(> :global(.wb-join) > .anchor > .card) { z-index: var(--z-map-card); }
 .anchor > .card { --pop-top: calc(92px + env(safe-area-inset-top));
   display: flex; flex-direction: column; overflow: hidden; padding: var(--sp-2) var(--sp-2) 0;
   max-height: calc(100dvh - var(--pop-top) - 16px - var(--line-h) - var(--float-gap)); }
-@media (--not-phone) { .anchor > .card { width: min(384px, calc(100vw - var(--rail-w, 0px) - 44px)); } }
-/* an upright tablet: with «Messungen» before the chip the card would end outside the window, so it
-   docks at the ROW's left edge, not at its chip's (on a phone the card is fixed anyway) */
-@media (max-width: 900px) { :global(.wb-botleft) > .anchor { position: static; } }
+/* the persons are a cell of the building's card (BuildingFloat.module.css): their list stands on the
+   same cells, in the facts' place */
+@media (--not-phone) {
+  :global(.wb-join) > .anchor { position: static; }
+  :global(.wb-join):has([role="dialog"]) > .anchor { flex: 1 1 auto; }
+  :global(.wb-join):has([role="dialog"]) > .anchor > button { flex: 1 1 auto; justify-content: center; }
+  :global(.wb-join) > .anchor > .card { right: 0; bottom: 100%; width: auto; border-bottom: 1px solid var(--border);
+    border-radius: var(--r-bar) var(--r-bar) 0 0; box-shadow: var(--e4); clip-path: inset(-32px -32px 0); }
+}
 /* the Meldeleiste stands (08-toasts · .ml): the card ends one gap under it */
 :global(:root:has(.ml)) .anchor > .card { --pop-top: calc(92px + var(--ml-h, 0px) + var(--float-gap) + env(safe-area-inset-top)); }
 @media (--phone) {

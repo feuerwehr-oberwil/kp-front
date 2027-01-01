@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MapControls, type MapControlsProps } from './MapControls'
 import { personsOverview } from '../lib/personsOverview'
 
@@ -26,6 +26,26 @@ describe('MapControls · the «Personen» chip', () => {
   it('stands in the chip row while a counted symbol is on the picture', () => {
     render(<MapControls {...props({})} />)
     expect(chip()?.closest('.wb-botleft')).toBeTruthy()
+  })
+
+  it('is a cell of the building\'s card, which still says who is not rescued when the facts are closed', () => {
+    const buildingInfo = { registers: 'on', gwr: null, gwr_status: 'none', plants: [{ kind: 'pv', label: null, power_kw: 35.6, since: null }], pv_status: 'ok', object: null, visit: null }
+    render(<MapControls {...props({ buildingInfo: buildingInfo as unknown as MapControlsProps['buildingInfo'] })} />)
+    const card = chip()!.closest('.wb-join')!
+    expect(card.querySelectorAll('button')).toHaveLength(2)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(card.textContent).toBe('PV 35.6 kWPersonen·2nicht gerettet')
+  })
+
+  // closing the facts on the press narrows the row and moves the cell away before the finger lifts
+  it('opens over the open facts: the press leaves them, the click swaps the two', () => {
+    const buildingInfo = { registers: 'on', gwr: null, gwr_status: 'none', plants: [{ kind: 'pv', label: null, power_kw: 35.6, since: null }], pv_status: 'ok', object: null, visit: null }
+    render(<MapControls {...props({ buildingInfo: buildingInfo as unknown as MapControlsProps['buildingInfo'] })} />)
+    fireEvent.click(chip()!.closest('.wb-join')!.querySelector('button')!)
+    fireEvent.pointerDown(chip()!)
+    expect(screen.getByRole('dialog', { name: 'Gebäude' })).toBeTruthy()
+    fireEvent.click(chip()!)
+    expect(screen.getAllByRole('dialog').map((d) => d.getAttribute('aria-label'))).toEqual(['Personenübersicht'])
   })
 
   it('is not drawn in a Wiedergabe', () => {

@@ -4,7 +4,7 @@ import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { fillTemplate, formatSymbolName } from '../lib/format'
 import { Icon } from '../lib/icons'
-import { useOnlyOpenCard } from '../lib/floatCards'
+import { cardCell, useOnlyOpenCard, useOtherCells } from '../lib/floatCards'
 import { useLayer } from '../lib/overlays/layer'
 import { useScrollEdges } from '../lib/overlays/useScrollEdges'
 import { useRailLabels } from '../lib/useDevicePrefs'
@@ -15,9 +15,12 @@ import r from './ReadingsChip.module.css'
 import s from './PersonsChip.module.css'
 
 /**
- * «Personen» in the floating chip row – the Karte's and every plan's, beside «Messungen».
+ * «Personen» in the floating chip row – the Karte's and every plan's: the persons' cell of the ONE
+ * card for the building (09-whiteboard · .wb-join, beside BuildingFloat's), so «2 nicht gerettet»
+ * stays in view with the building's facts open or closed.
  * The chip wears the persons on a «Rettung» that is not «gerettet» – on a tablet or monitor in
- * words, «Personen · 1 nicht gerettet», where the row has the room; a tap opens the
+ * words, «Personen · 1 nicht gerettet», and «1 nicht gerettet» in a tight row or with the words of
+ * the bars off: a number alone does not say that somebody is still in there. A tap opens the
  * «Personenübersicht» (PersonsCard below). A row goes to its symbol and closes the card. Nothing here is typed, stored or printed.
  * Rendered only while a counted symbol stands on the picture. Chip, dock and way out are the
  * «Messungen» list's (ReadingsChip): a tile on a phone, one card of the row at a time, Esc, the
@@ -38,22 +41,24 @@ export function PersonsChip({ overview, compact = false, onGo }: {
   useOnlyOpenCard(shown, () => setOpen(false))
   const anchor = useRef<HTMLSpanElement>(null)
   const chip = useRef<HTMLButtonElement>(null)
-  useLayer({ open: shown, onClose: () => setOpen(false), inside: [anchor], returnFocus: chip })
-  const more = worded && !compact && overview.open > 0
-  useWordsIfRoom(anchor, more && counted ? `${overview.open}·${open}` : '')
+  const others = useOtherCells(anchor)
+  useLayer({ open: shown, onClose: () => setOpen(false), inside: [anchor, ...others], returnFocus: chip, throughBars: true })
+  // a tablet always says what the number counts; «Personen ·» goes first
+  useWordsIfRoom(anchor, !compact && worded && counted ? `${overview.open}·${open}` : '')
   if (!counted) return null
   const C = appConfig.copy.building
   const label = fillTemplate(C.personsChipLabel, { n: overview.open })
   // amber while somebody is not yet rescued, quiet at 0
   const badge = <span className={cx(s.badge, !overview.open && s.none)}>{overview.open}</span>
   return (
-    <span className={cx(r.anchor, s.anchor)} ref={anchor}>
-      <button ref={chip} type="button" className={cx('wb-scale-chip wb-tile', open && 'arm', !worded && 'wb-chip-bare')} aria-expanded={open}
+    <span className={cx(r.anchor, s.anchor)} ref={anchor} {...cardCell}>
+      <button ref={chip} type="button" className={cx('wb-scale-chip wb-tile', open && 'arm', !worded && compact && 'wb-chip-bare')} aria-expanded={open}
         // bare, a hold names it and opens nothing (lib/holdTooltip · data-holdname)
-        data-holdname={!worded || undefined}
+        data-holdname={(!worded && compact) || undefined}
         title={label} aria-label={label} onClick={() => setOpen(!open)}>
         {/* the number leads a tile (over the word), the word leads a chip */}
-        {compact ? <>{badge}{worded && <span>{C.personsChip}</span>}</> : <>{worded && <span>{C.personsChip}</span>}{more && <span className={s.more}>·</span>}{badge}{more && <span className={s.more}>{C.personsChipOpen}</span>}</>}
+        {compact ? <>{badge}{worded && <span>{C.personsChip}</span>}</>
+          : <>{worded && <><span className={s.name}>{C.personsChip}</span><span className={s.name}>·</span></>}{badge}<span className={s.says}>{C.personsChipOpen}</span></>}
         {open && worded && <Icon id="chevron-down" className="wb-chip-chev" />}
       </button>
       {shown && <PersonsCard overview={overview} onGo={(row) => { setOpen(false); onGo(row) }} />}

@@ -67,9 +67,10 @@ export interface PlansSurfaceProps {
   setPickerOpen: Dispatch<SetStateAction<boolean>>
   symbolScale: Record<SymbolSurface, number>
   symbolCaptions: CaptionMode
-  /** the «Messungen» and «Personen» chips (components/ReadingsChip, PersonsChip) for the plan's
-   *  bottom-left row; null = none */
+  /** the «Messungen» chip and the persons' cell of the building's card (components/ReadingsChip,
+   *  PersonsChip) for the plan's bottom-left row; null = none */
   readingsChip: ReactNode
+  personsChip: ReactNode
   /** the georeferenced sheets and what they project (lib/useGeorefFits) */
   georefFits: ReturnType<typeof useGeorefFits>
   /** the Karte's gestures — a live vehicle dragged on a sheet, «Auf der Karte zeigen» (workspace/useMapActions) */
@@ -127,7 +128,7 @@ export interface PlansSurfaceProps {
 export function PlansSurface({
   mode, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
-  setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
+  setPickerOpen, symbolScale, symbolCaptions, readingsChip, personsChip, georefFits, mapActions,
   replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
   roster, addRecent, user, emit, planStacks, planFocus, onPlanUnfolded, effTrupps, truppCounterNames, teamNameTaken,
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
@@ -184,6 +185,7 @@ export function PlansSurface({
           objectAddress={otherName ? null : activeObjectAddress}
           buildingInfo={otherName ? null : buildingInfo}
           readingsChip={readingsChip}
+          personsChip={personsChip}
           // only the AUTO-surfaced object can be «merely nearby»; a manual pick is the operator's
           objectNearby={otherName ? null : activeObjectNearby}
           incidentId={incidentMeta.id}

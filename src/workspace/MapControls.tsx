@@ -91,7 +91,7 @@ export function MapControls({
   toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
   weather, readings, persons, railLabels,
 }: MapControlsProps) {
-  // The Karte's ONE bottom-left chip row (below): the Gebäude chip, «Messungen», «Personen» and the
+  // The Karte's ONE bottom-left chip row (below): the building's card (Gebäude, «Personen»), «Messungen» and the
   // radar pill, in that order. Each piece is decided HERE, so the row exists only when one of them has something to
   // say — its presence alone lifts the message lane (08-toasts, 15-mobile · --float-row).
   const rowAllowed = !replayActive && !georefMode.planId
@@ -156,11 +156,15 @@ export function MapControls({
               Gebäude chip keeps its words, the radar pill gives way (WeatherLayer.module.css). */}
           {(showBuilding || showReadings || showPersons || wxRadarInRow) && (
             <div className="wb-botleft wx-row">
-              {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} waits={buildingFirst.waits} onRead={buildingFirst.markRead} />}
+              {/* one card for the building: its facts, and «Personen» + who is not yet rescued */}
+              {(showBuilding || showPersons) && (
+                <span className="wb-join">
+                  {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} waits={buildingFirst.waits} onRead={buildingFirst.markRead} />}
+                  {showPersons && <PersonsChip overview={persons.overview} compact={isPhone} onGo={persons.go} />}
+                </span>
+              )}
               {/* «Messungen» + the worst reading: the list of every Messpunkt (ReadingsChip) */}
               {showReadings && <ReadingsChip points={readings.points} compact={isPhone} onGo={readings.go} />}
-              {/* «Personen» + who is not yet rescued: the «Personenübersicht» (PersonsChip) */}
-              {showPersons && <PersonsChip overview={persons.overview} compact={isPhone} onGo={persons.go} />}
               {wxRadarInRow && (
                 <Suspense fallback={null}>
                   <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}

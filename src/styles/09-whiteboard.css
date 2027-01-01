@@ -1335,7 +1335,8 @@ span.wb-ghost-label { cursor: default; }
 .wb-scale-chip:disabled { cursor: default; opacity: 1; }
 .wb-scale-chip:is(.wb-chip-ro, .wb-scale-status) { cursor: default; font-weight: var(--fw-regular); color: var(--ink-dim); }
 /* R1 (owner, 27.10.2026): chips that say one thing together share ONE glass – the Objekt with its
-   Gebäude-Info (Whiteboard · .wb-join). The group wears the family's
+   Gebäude-Info, and the persons with them (Whiteboard, MapControls · .wb-join: one card for the
+   building). The group wears the family's
    glass; its chips give theirs up and are split by a hairline, each still its own tap. Colour only
    (not the `background` shorthand), so the hover wash and the armed fill below still paint. */
 .wb-join { display: inline-flex; align-items: stretch; flex: 0 1 auto; min-width: 0; max-width: 100%; border-radius: var(--r-bar);
@@ -1352,6 +1353,15 @@ span.wb-ghost-label { cursor: default; }
 .wb-join > :where(:not(:first-child)) { border-left: 1px solid var(--border); }
 .wb-join > :first-child, .wb-join > :first-child > .wb-scale-chip { border-top-left-radius: var(--r-bar); border-bottom-left-radius: var(--r-bar); }
 .wb-join > :last-child, .wb-join > :last-child > .wb-scale-chip { border-top-right-radius: var(--r-bar); border-bottom-right-radius: var(--r-bar); }
+/* …and on a tablet an open card (BuildingFloat, PersonsChip) stands ON the cells without a gap: the
+   glass turns into the card's own opaque plate, square at the joint and wide enough for its text */
+@media (--not-phone) {
+  .wb-join { position: relative; }
+  .wb-join:has([role="dialog"]) { min-width: min(380px, calc(100vw - var(--rail-w, 0px) - 44px)); backdrop-filter: none;
+    background: linear-gradient(var(--float-bg), var(--float-bg)), var(--surface); box-shadow: var(--e4);
+    border-top-left-radius: 0; border-top-right-radius: 0; }
+  .wb-join:has([role="dialog"]) .wb-scale-chip { border-top-left-radius: 0; border-top-right-radius: 0; }
+}
 /* ⚠️ On a PHONE the floating row is TILES (button round 17.11.2026, owner pick 12C + follow-up: «the
    whole phone floating row = tiles»): the building / Objekt chip, the Gebäude-Info, «Messungen» –
    whatever they say, joined or alone – are the Eintrag FAB's anatomy (15-mobile · .fab-entry): a

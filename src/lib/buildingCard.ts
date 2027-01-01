@@ -221,13 +221,15 @@ export function hasBuildingContent(b: BuildingInfo | null): boolean {
     || visitLine(b) !== ''
 }
 
-/** What the closed chip on the Karte / the plan's chip row says: the hazards as WORDS («Gas · PV»),
+/** What the building's cell on the Karte / the plan's chip row says: the hazards as WORDS («Gas · PV»),
  *  or nothing beyond «Gebäude-Info» («Info» on a phone's tile) when there are none. `hazard` drives
  *  the warn glyph. */
 export interface BuildingChipSummary {
   hazard: boolean
   /** the hazard words, deduplicated, in the chips' order («Gas», «Heizöl», «PV») */
   words: string[]
+  /** the same with the PV's power («Gas», «PV 35.6 kW»): said here, the card need not repeat it */
+  full: string[]
   /** how many Sofortmassnahmen the Objekt has to be read (0 = none) – the chip's count badge */
   measures: number
   /** the full sentence for aria-label / title */
@@ -237,16 +239,18 @@ export interface BuildingChipSummary {
 export function buildingChipSummary(b: BuildingInfo | null): BuildingChipSummary | null {
   if (!b || !hasBuildingContent(b)) return null
   const C = appConfig.copy.building
-  const words: string[] = []
+  const words: string[] = [], full: string[] = []
   for (const c of buildingChips(b)) {
     if (!c.hazard) continue
     const w = c.word ?? c.text
-    if (!words.includes(w)) words.push(w)
+    if (words.includes(w)) continue
+    words.push(w)
+    full.push(c.key === 'pv' ? c.text : w)
   }
   const measures = noteLines(b.object?.measures).length
   const open = words.length
-    ? fillTemplate(C.chipLabelHazards, { h: words.join(', ') })
+    ? fillTemplate(C.chipLabelHazards, { h: full.join(', ') })
     : C.chipLabel
   const label = measures ? `${open} · ${fillTemplate(measures === 1 ? C.chipMeasuresOne : C.chipMeasures, { n: measures })}` : open
-  return { hazard: words.length > 0, words, measures, label }
+  return { hazard: words.length > 0, words, full, measures, label }
 }
