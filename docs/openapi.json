@@ -3263,6 +3263,72 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Read Kp Rueck Details",
+        "description": "What KP Rück says about the Einsatz. Names and a number: only for who writes the record.",
+        "operationId": "read_kp_rueck_details_api_incidents__incident_id__kp_rueck_link_get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/KpRueckDetails"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read Kp Rueck Details Api Incidents  Incident Id  Kp Rueck Link Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/incidents/{incident_id}/kp-rueck-link/derived": {
@@ -3307,6 +3373,69 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/KpRueckLinkDerived"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/kp-rueck-link/answer": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Answer Kp Rueck",
+        "description": "One tap on KP Rück's address or contact; 409 when KP Rück says something else by now.",
+        "operationId": "answer_kp_rueck_api_incidents__incident_id__kp_rueck_link_answer_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KpRueckAnswer"
               }
             }
           }
@@ -5669,6 +5798,74 @@
                 "schema": {
                   "$ref": "#/components/schemas/Answer"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alarms/link/{incident_id}/photos/{photo_id}": {
+      "get": {
+        "tags": [
+          "alarms"
+        ],
+        "summary": "Read Link Photo",
+        "description": "One photo a connected Einsatz names in its state, for KP Rück: upright, as a JPEG of the\nTafel page's size. Any other one is a 404.",
+        "operationId": "read_link_photo_api_alarms_link__incident_id__photos__photo_id__get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Photo Id"
+            }
+          },
+          {
+            "name": "x-webhook-secret",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -17781,6 +17978,42 @@
         "title": "AccessConfig",
         "description": "How much of the record each account reads (docs/roles-and-access.md)."
       },
+      "Address": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Address"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "title": "Address"
+      },
       "AdminLogin": {
         "properties": {
           "secret": {
@@ -20327,6 +20560,25 @@
         ],
         "title": "ConfigValidationResult",
         "description": "What ``POST /api/config/validate`` answers: everything a PUT would say, without writing.\n\nThe dry-run an agent needs and only a workstation had (``admin_config validate`` / ``diff``).\n``valid`` is about the SCHEMA; the other fields are about the consequences — the sections a\nwrite would empty (which `?force=true` is the answer to), the sections it would change, and\nthe ``version`` to send back as ``If-Match`` so the follow-up PUT is not a blind one."
+      },
+      "Contact": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Name",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Phone",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Contact",
+        "description": "Who called or is the Kontaktperson, and the number: one value, never two."
       },
       "CredentialAuditEntry": {
         "properties": {
@@ -23757,6 +24009,172 @@
         ],
         "title": "JournalPage"
       },
+      "KpRueckAddress": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "ask": {
+            "type": "boolean",
+            "title": "Ask"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address",
+          "ask"
+        ],
+        "title": "KpRueckAddress"
+      },
+      "KpRueckAnswer": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "address",
+              "contact"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Value"
+          },
+          "take": {
+            "type": "boolean",
+            "title": "Take"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "value",
+          "take"
+        ],
+        "title": "KpRueckAnswer",
+        "description": "«Übernehmen» or «behalten» for a value of KP Rück."
+      },
+      "KpRueckAssigned": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "personnel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personnel Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "KpRueckAssigned",
+        "description": "Somebody KP Rück assigned. `personnel_id` when one person of the Mannschaftsliste fits."
+      },
+      "KpRueckContact": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "default": ""
+          },
+          "conflict": {
+            "type": "boolean",
+            "title": "Conflict",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "KpRueckContact"
+      },
+      "KpRueckDetails": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/KpRueckAssigned"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "vehicles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Vehicles"
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/KpRueckPhoto"
+            },
+            "type": "array",
+            "title": "Photos"
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KpRueckContact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contact_from_rueck_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact From Rueck At"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KpRueckAddress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "KpRueckDetails",
+        "description": "What KP Rück says about an Einsatz (app/kp_rueck_link · details)."
+      },
       "KpRueckLinkDecision": {
         "properties": {
           "released": {
@@ -23790,6 +24208,22 @@
               }
             ],
             "title": "Leader"
+          },
+          "photos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photos"
           }
         },
         "type": "object",
@@ -23856,6 +24290,27 @@
         ],
         "title": "KpRueckLinkOut",
         "description": "The live link of an Einsatz to its card in KP Rück (app/kp_rueck_link.py)."
+      },
+      "KpRueckPhoto": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "at"
+        ],
+        "title": "KpRueckPhoto",
+        "description": "A photo from KP Rück that is in no Verlauf row yet (`/api/media/{id}`)."
       },
       "LinkTokenIn": {
         "properties": {
@@ -28214,6 +28669,18 @@
             "type": "array",
             "maxItems": 20,
             "title": "Ids"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
           }
         },
         "type": "object",
@@ -28531,6 +28998,33 @@
         "type": "object",
         "title": "PersonnelUpdate",
         "description": "All optional — rename / (de)activate / set rank."
+      },
+      "Photo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Photo",
+        "description": "A photo taken in the sender's app, by the sender's id. Never one it got from the receiver."
       },
       "PinReset": {
         "properties": {
@@ -31757,6 +32251,84 @@
                 "type": "null"
               }
             ]
+          },
+          "address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Address"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Contact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refused": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "address",
+                "contact"
+              ]
+            },
+            "type": "object",
+            "title": "Refused"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Person"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People"
+          },
+          "vehicles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicles"
+          },
+          "photos": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Photo"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photos"
           }
         },
         "type": "object",

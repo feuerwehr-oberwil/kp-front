@@ -8,10 +8,12 @@
 import type { MediaQueueApi } from '../lib/useMediaQueue'
 import { useOnline } from '../lib/useOnline'
 import { ONE_LINE } from '../lib/fieldKeys'
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../lib/icons'
 import { Button, IconButton } from './Button'
 import { ListCard, ListRow } from './ListRow'
+import { KpRueckContactOffer } from './KpRueckContactOffer'
+import type { useKpRueckDetails } from '../lib/useKpRueckDetails'
 import { TickRow } from './TickRow'
 import { ShellLoader } from './ShellLoader'
 import { ClosedStrip } from './ClosedStrip'
@@ -42,7 +44,7 @@ import { ShareIncident } from './panels/ShareIncident'
 import { editorPrintTransport, prewarmPrint } from '../lib/printRelay'
 import { useReportOutput } from './useReportOutput'
 import { appConfig } from '../config/appConfig'
-import { fieldWhen, fillTemplate, fmtSpanShort, hhmm, stripUnprintable, telHref, unitLabel } from '../lib/format'
+import { fieldWhen, fillTemplate, fmtSpanShort, formatTime, hhmm, stripUnprintable, telHref, unitLabel } from '../lib/format'
 import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
 import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta, SaveReportMeta } from '../lib/workspace'
 import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit, zeitIssues } from '../lib/alarmzeiten'
@@ -136,8 +138,10 @@ type ContactCopy = { label: string; placeholder: string; clear: string; tel: str
  *  and writes the blob; this only draws the row.
  *  `step` marks it for the Abschluss guide (the Kontaktperson is a Mindestangabe, the Verursacher
  *  is not). `syncName` / `syncTel` are the useSyncedField keys of the two halves. */
-function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, onName, onTel, onNone }: {
+function ContactRow({ step, offer, syncName, syncTel, name, tel, none, canEdit, copy, onName, onTel, onNone }: {
   step?: AbschlussStep
+  /** a contact to take over, between the label and the fields */
+  offer?: ReactNode
   syncName: string
   syncTel: string
   name: string
@@ -161,6 +165,7 @@ function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, o
     // its own tap for the input's focus. The input keeps its name through `aria-label`.
     <div className="ip-field" data-step={step} data-sync={syncName}>
       <span>{copy.label}</span>
+      {offer}
       {/* «Entfällt» — the third answer. A Fehlalarm in an empty Altersheim has nobody to name,
           and «leer» and «gibt es nicht» are two different statements: without it the step stayed
           open for ever and «Angaben fehlen noch» stood in front of every print. A trailing
@@ -267,7 +272,7 @@ function RpStrip({ lead, count, title, onGo, onHide, hideLabel }: {
 }
 
 export function ReportPreflight({
-  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
+  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry, kpRueck, onTakeKpRueckPhoto,
   closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow, loginName, refreshCutCrew, handoverSignatures, onSignHandover,
 }: {
   incident: IncidentMeta
@@ -372,6 +377,9 @@ export function ReportPreflight({
   onFixTranscripts?: () => void
   /** open the Verlauf on that row – a Verlauf photo listed under «Beilagen › Fotos» */
   onShowEntry?: (rowId: string) => void
+  /** what KP Rück says about this Einsatz: a contact to take over, its address, its photos */
+  kpRueck?: ReturnType<typeof useKpRueckDetails>
+  onTakeKpRueckPhoto?: (id: string) => void
   /** the Einsatz is closed: the form is read-only (owner, 12.11.2026). Signing does not care
    *  (owner, 14.11.2026): a signature holds, open or closed, while the signed part is unchanged */
   closed?: boolean
@@ -745,7 +753,11 @@ export function ReportPreflight({
   // journeys B3·13, 25.11.2026): it said «keine» while the PDF carried the photo, and both walkers
   // took it a second time. They stay the Verlauf's – the group says «Verlauf», never «Beilage»
   // (glossary, 17.11.2026) – and the PDF does not change.
+  const K = appConfig.copy.kpRueck
+  const rueckContact = kpRueck?.details?.contact
   const verlaufPhotos = useMemo(() => journalPhotos(events), [events])
+  // one tap puts a photo into the Verlauf: it leaves this list before the server says so
+  const rueckPhotos = kpRueck?.details?.photos.filter(({ id }) => !verlaufPhotos.some(({ url }) => url.endsWith(id))) ?? []
   const photoCount = attachments.length + verlaufPhotos.length
   // the paper predates the Nachtrag of this reopened Einsatz (lib/reportNachtrag, UX pick B3·18)
   const paperOld = useMemo(() => reportBeforeNachtrag(reportMeta.reportMadeAt, events), [reportMeta.reportMadeAt, events])
@@ -1663,7 +1675,12 @@ export function ReportPreflight({
                     which Einsatz this is without going back to the Karte. */}
                 <div><dt>{P.stichwort}</dt><dd>{incident.title || <MissingFact />}</dd></div>
                 {incident.type && <div><dt>{P.einsatzart}</dt><dd>{incident.type}</dd></div>}
-                <div><dt>{P.ort}</dt><dd>{incident.address || <MissingFact />}</dd></div>
+                <div><dt>{P.ort}</dt><dd>
+                  {incident.address || <MissingFact />}
+                  {kpRueck?.details?.address && !kpRueck.details.address.ask && (
+                    <small className="ip-hint">{fillTemplate(K.addressDiffers, { there: kpRueck.details.address.address })}</small>
+                  )}
+                </dd></div>
                 {/* The gateway hands us one field holding four different things (see
                     lib/alarmText). Shown verbatim it is mostly machinery — a marching order,
                     an object's notes, and a 300-character link this app minted itself — under
@@ -1763,7 +1780,16 @@ export function ReportPreflight({
                 rankFirst officerFilter
               />}
               </div>
-              <ContactRow step="kontaktperson" syncName="kontaktperson" syncTel="kontaktTel"
+              <ContactRow step="kontaktperson" offer={rueckContact && canEdit && (
+                <KpRueckContactOffer contact={rueckContact} filled={!!(kontaktperson.trim() || kontaktTel.trim())}
+                  onAnswer={async (take) => {
+                    await kpRueck?.answer('contact', `${rueckContact.name}|${rueckContact.phone}`, take)
+                    if (!take) return
+                    setKontaktperson(rueckContact.name)
+                    setKontaktTel(rueckContact.phone)
+                    persist({ kontaktperson: rueckContact.name || undefined, kontaktpersonTelefon: rueckContact.phone || undefined, kontaktpersonNone: undefined })
+                  }} />
+              )} syncName="kontaktperson" syncTel="kontaktTel"
                 name={kontaktperson} tel={kontaktTel} none={meta.kontaktpersonNone} canEdit={canEdit}
                 copy={{ label: P.kontaktpersonLabel, placeholder: P.kontaktpersonPlaceholder, clear: P.kontaktpersonClear,
                   tel: P.kontaktpersonTelefon, telPlaceholder: P.kontaktpersonTelefonPlaceholder, telClear: P.kontaktpersonTelefonClear, call: P.kontaktpersonCall }}
@@ -1772,6 +1798,9 @@ export function ReportPreflight({
                 onNone={(on) => persist(on
                   ? { kontaktperson: undefined, kontaktpersonTelefon: undefined, kontaktpersonNone: true }
                   : { kontaktpersonNone: undefined })} />
+              {kpRueck?.details?.contact_from_rueck_at && (
+                <p className="ip-hint">{fillTemplate(K.takenAt, { t: formatTime(new Date(kpRueck.details.contact_from_rueck_at)) })}</p>
+              )}
               {/* who caused it — the bill goes to them (owner, 25.11.2026). It came back after the
                   Eigentümer/Ursache/Verursacher trio was retired on 18.07.: the same row as the
                   Kontaktperson, but OPTIONAL — no Abschluss step, so no `step`. */}
@@ -2447,6 +2476,20 @@ export function ReportPreflight({
                         title={ph.text.trim() || P.attachmentsJournalPhoto}
                         sub={fillTemplate(options.journal ? P.attachmentsJournalPrints : P.attachmentsJournalAt, { t: hhmm(ph.iso) })}
                         onClick={onShowEntry ? () => onShowEntry(ph.rowId) : undefined}
+                      />
+                    ))}
+                  </ListCard>
+                )}
+                {rueckPhotos.length > 0 && (
+                  <ListCard className="report-att-journal">
+                    {rueckPhotos.map((photo) => (
+                      <ListRow
+                        key={photo.id}
+                        lead={<img className="report-att-journal-thumb" src={thumbUrl(`/api/media/${photo.id}`)} alt="" loading="lazy" decoding="async" />}
+                        title={K.photoRow}
+                        sub={onTakeKpRueckPhoto && K.photoTake}
+                        chevron={false}
+                        onClick={onTakeKpRueckPhoto && (() => onTakeKpRueckPhoto(photo.id))}
                       />
                     ))}
                   </ListCard>

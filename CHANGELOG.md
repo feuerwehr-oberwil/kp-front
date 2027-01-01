@@ -46,6 +46,9 @@ so this file – not the log – is the record of what shipped up to that point.
   Kurzbericht and the state of the Rapport, and asks for no second one. It is told when the Einsatz ends here. The
   Einsatzdaten say «Mit KP Rück verbunden» and can separate the two. Off until `KP_RUECK_LINK` is set here and
   `KP_FRONT_LINK` in KP Rück. Additive migration, runs on boot.
+- **People, contact, address and photos follow between the two as well.** Who KP Rück assigned stands above the Anwesenheit
+  with one tap «da», and its vehicles beside it. Another address, or a Kontaktperson, is offered and changes nothing before the tap.
+  Photos from KP Rück stand in the Rapport, ready for the Verlauf. Names, the number and photos travel only with the link on.
 
 ### Changed
 

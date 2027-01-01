@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from app import live_link
-from app.live_link import Envelope, Person, Report, State
+from app.live_link import Contact, Envelope, Person, Report, State
 
 NOW = datetime(2030, 1, 1, 12, tzinfo=UTC)
 
@@ -67,3 +67,67 @@ def test_people_are_compared_by_id_first_and_by_name_without_one():
     assert live_link.same_person(anna, Person(name="A. Muster", ids=["divera:7"]))
     assert live_link.same_person(anna, Person(name="Anna  MUSTER"))
     assert not live_link.same_person(anna, Person(name="Muster Anna", ids=["divera:8"]))
+
+
+def _judge(mine: str, theirs: str, refused: str | None = None, **track) -> str:
+    return live_link.judge("contact", live_link.Track(**track), mine, theirs, refused)
+
+
+def test_a_change_in_one_app_counts_and_two_changes_are_a_question():
+    assert _judge("a", "a") == "same"
+    assert _judge("a", "b", base="a") == "theirs"
+    assert _judge("b", "a", base="a") == "mine"
+    assert _judge("b", "c", base="a") == "both"
+
+
+def test_without_a_common_value_the_empty_side_follows_and_empty_never_wins():
+    assert _judge("", "b") == "theirs"
+    assert _judge("a", "") == "mine"
+    assert _judge("a", "b") == "both"
+    assert _judge("a", "", base="a") == "mine"
+
+
+def test_an_own_earlier_value_that_comes_back_is_an_echo():
+    track = live_link.Track(base="a")
+    for mine in ("b", "c"):
+        track = live_link.follow("contact", track, mine, "a")
+    assert live_link.judge("contact", track, "c", "b", None) == "mine"
+    assert live_link.judge("contact", track, "c", "d", None) == "both"
+
+
+def test_a_kept_value_is_not_asked_again_until_the_other_app_has_a_new_one():
+    track = live_link.refuse(live_link.Track(base="a"), "c")
+    assert live_link.judge("contact", track, "b", "c", None) == "mine"
+    assert live_link.judge("contact", track, "b", "d", None) != "mine"
+    # and the other app, which has "c", hears that it was decided
+    assert _judge("c", "b", "c", base="a") == "refused"
+
+
+def test_a_common_value_starts_afresh():
+    track = live_link.follow("contact", live_link.Track(base="a", said=["b"], refused="x"), "c", "c")
+    assert (track.base, track.said, track.refused) == ("c", [], None)
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "same"),
+    [
+        ("Musterweg 28", "musterweg 28,  9999 Musterdorf", True),
+        ("Musterweg 28", "Musterweg 28 a", False),
+        ("Musterweg 28", "Musterweg 29, 9999 Musterdorf", False),
+        ("Musterweg", "Musterweg 28", False),
+        ("Musterweg 28, Musterdorf", "Musterweg 28, Beispielen", False),
+        ("", "Musterweg 28", False),
+    ],
+)
+def test_an_address_may_say_more_of_the_same_place(a: str, b: str, same: bool):
+    keys = [live_link.value_key(live_link.Address(address=text)) for text in (a, b)]
+    assert live_link.same_value("address", *keys) is same
+
+
+def test_a_contact_is_one_value_of_name_and_number():
+    key = live_link.value_key
+    assert key(Contact(name="Muster  Anna", phone="061 111 11 11")) == key(
+        Contact(name="muster anna", phone="0611111111")
+    )
+    assert key(Contact(name="Muster Anna")) != key(Contact(name="Muster Anna", phone="1"))
+    assert key(Contact(name=" ", phone="")) == key(None) == ""

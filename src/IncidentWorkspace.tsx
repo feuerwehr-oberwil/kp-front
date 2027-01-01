@@ -179,6 +179,9 @@ import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, tra
 import { annotatedPlans, changedReportMetaLines, einsatzleiterFromScene, normalizeReportMeta } from './lib/report'
 import { useAbschluss } from './lib/useAbschluss'
 import { useKpRueckReport } from './lib/useKpRueckReport'
+import { journalPhotos } from './lib/report'
+import { useKpRueckDetails } from './lib/useKpRueckDetails'
+import { KpRueckAddressMeldung } from './components/KpRueckAddressMeldung'
 import { useRowMediaUpload } from './lib/useRowMediaUpload'
 import { useGeorefFits } from './lib/useGeorefFits'
 import { useEntityTyping } from './lib/useEntityTyping'
@@ -1788,10 +1791,14 @@ function IncidentWorkspaceView({
     shownEinsatzleiter,
     fileEinsatzleiterAtClose: canWriteRecord ? fileEinsatzleiterAtClose : undefined,
   })
+  const recordPhotoUrls = useMemo(
+    () => [...journalPhotos(timeline).map((photo) => photo.url), ...attachments.map((a) => a.url)], [timeline, attachments],
+  )
   useKpRueckReport({
     id: incidentMeta.id, link: qrMeta.kp_rueck_link, enabled: canWriteRecord && !replayActive,
-    open: abschlussMissing.length, leader: shownEinsatzleiter,
+    open: abschlussMissing.length, leader: shownEinsatzleiter, photoUrls: recordPhotoUrls,
   })
+  const kpRueck = useKpRueckDetails({ id: incidentMeta.id, link: qrMeta.kp_rueck_link, enabled: canWriteRecord && !replayActive })
   // «Alle Einsätze» closes THIS Einsatz through the same confirm (prop `abschlussRef`) — offered
   // exactly where the Einsatz-Menü row is (WorkspaceTopBar · onArchive)
   const canCloseHere = canCloseIncident && !readOnly && !incidentMeta.is_archived
@@ -3387,6 +3394,7 @@ function IncidentWorkspaceView({
         error={personnelError}
         blockedIds={blockedAttendanceIds}
         onAddGuest={canEditRecord ? addGuest : undefined}
+        kpRueck={kpRueck.details && qrMeta.kp_rueck_link ? { details: kpRueck.details, link: qrMeta.kp_rueck_link } : undefined}
         onMarkPresent={markPresent}
         onMarkLeft={markLeft}
         onClear={clearAttendance}
@@ -3648,7 +3656,12 @@ function IncidentWorkspaceView({
         /></Suspense></SurfaceBoundary>
       )}
 
+      {kpRueck.details?.address && (
+        <KpRueckAddressMeldung id={incidentMeta.id} own={qrMeta.address ?? null} offer={kpRueck.details.address}
+          onAnswer={(take) => kpRueck.answer('address', kpRueck.details?.address?.address ?? '', take)} />
+      )}
       <RapportSurface {...{
+        kpRueck, onTakeKpRueckPhoto: (id) => void addJournal({ text: appConfig.copy.kpRueck.photoRow, photoUrls: [`/api/media/${id}`] }),
         mode, guarded, incidentMeta, reportMeta, pickablePersonnel, presentIds, timeline, annotatedPlanCount,
         allTrupps, attendance, mittel, entities, drawings, media, azIntervalMin, azGraceSec, checklists,
         planDocs, mapLayers, sym, incidentView, camera, symbolCaptions, board, effBuilding, captureUsage,

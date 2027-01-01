@@ -30,7 +30,8 @@ it does not run on a standby box either: an Ereignis the box leads is «paused»
 | | Direction |
 |---|---|
 | Einsatzleiter, «Vor Ort» (the first vehicle there), Kurzbericht, state of the Rapport, the end | KP Front → KP Rück |
-| Number of the card, its end | KP Rück → KP Front |
+| Number of the card, its end, its vehicles | KP Rück → KP Front |
+| People, contact (who called, or the Kontaktperson, with the number), address, photos | both |
 
 Notes, Verlauf, Atemschutz and Trupps, material and priority never travel. Of an
 Einsatz that nobody used there, KP Front says only when the first vehicle arrived, so that KP Rück works as without it.
@@ -42,6 +43,31 @@ Einsatz that nobody used there, KP Front says only when the first vehicle arrive
   card shows the name only. «Verbindung lösen» brings back the one from before.
 - **The end is a question.** KP Front never moves a card: KP Rück shows «Hier auch abschliessen» and «Noch offen
   lassen». Opened again in KP Front, a closed card stays closed and says so.
+
+## What both apps may write
+
+Contact and address have one value in each app, and both may change it.
+
+- **Only one app changed it** since the two last agreed: that change counts. The value says «aus KP Front» or
+  «aus KP Rück» with its time and stays editable.
+- **Both changed it to different values:** an amber question with both, in each app. Nothing changes before a tap, and the first
+  answer counts for both. «Eigene behalten» is remembered: the same value is not asked about again.
+- **An address is always a question**, also when only one app changed it. Kept, each app has its own and says that
+  they differ. A postcode or a town more is not another address.
+- **A contact enters the Rapport in KP Front only with «Übernehmen».** Before that only a session that writes the record can
+  read it: a viewer and a link never get the number.
+
+**People.** Assigned in KP Rück is not present in KP Front: the names stand above the Anwesenheit until somebody taps
+«da». Present in KP Front and free in the same Ereignis of KP Rück, a person joins the crew of the card, and leaves it with
+the Einsatz. Somebody who stands on another card there is a question on this card, and nobody is moved without the tap. A person
+assigned by hand is never taken away, and somebody recorded in KP Front stays recorded.
+
+**Vehicles** are named above the Anwesenheit. They do not fill the Rapport.
+
+**Photos** stand in the other app once each. An app names only its own, so none comes back. The receiver reads each one at
+`GET …/api/alarms/link/{incident}/photos/{photo}`, with the same secret. One that is deleted at its source disappears,
+unless somebody put it into the Verlauf of KP Front. KP Front sends the photos of the Verlauf and the Beilagen; KP Rück those
+of sent Rekos and of its Rapport.
 
 ## Which Einsatz belongs to which card
 

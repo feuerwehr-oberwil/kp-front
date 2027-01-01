@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'anwesenheit' | 'anrueckend' | 'zeitplan' | 'schichten'
+  | 'anwesenheit' | 'anrueckend' | 'kpRueck' | 'zeitplan' | 'schichten'
 
 export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
   anwesenheit: {
@@ -114,6 +114,31 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     incidentEnd: 'Incident end',
     wholeIncident: 'Whole incident',
     untilIncidentEnd: 'until incident end',
+  },
+  kpRueck: {
+    assigned: 'Assigned by KP Rück',
+    vehicle: 'Vehicle: {names}',
+    vehicles: 'Vehicles: {names}',
+    asOf: 'KP Rück · as of {t}',
+    silent: 'KP Rück · no connection · as of {t}',
+    assignedHint: 'Assigned is not present yet – only “here” records somebody.',
+    silentHint: 'KP Rück cannot be reached. The list may be old. All names below can be recorded as always.',
+    allHere: 'Everybody assigned is recorded.',
+    addressTitle: 'KP Rück reports another address',
+    addressSub: 'Here: {here} · KP Rück, {t}: {there}',
+    addressKeep: 'Keep {here}',
+    keepEmpty: 'Leave without an address',
+    addressDiffers: 'In KP Rück: {there}',
+    take: 'Use it',
+    keepOwn: 'Keep ours',
+    from: 'from KP Rück',
+    contactFrom: 'Contact person from KP Rück',
+    contactConflict: 'from KP Rück, something else is entered here',
+    takenAt: 'from KP Rück · {t}',
+    photos: 'From KP Rück',
+    photoTake: 'Add to the log',
+    photoRow: 'Photo from KP Rück',
+    failed: 'Not saved – please check again',
   },
   anrueckend: {
     title: 'On the way',

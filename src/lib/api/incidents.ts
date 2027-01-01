@@ -156,6 +156,13 @@ export const decideKpRueckLink = (id: string, released: boolean) => apiPost<void
 /** What only a device derives for KP Rück (lib/useKpRueckReport). */
 export const noteKpRueckDerived = (id: string, derived: In<'KpRueckLinkDerived'>) =>
   apiPut<void>(`/api/incidents/${id}/kp-rueck-link/derived`, derived)
+/** What KP Rück says about this Einsatz: who it assigned, its address, contact and photos
+ *  (lib/useKpRueckDetails). Refused for a link and a viewer. */
+export type KpRueckDetails = Out<'KpRueckDetails'>
+export const getKpRueckDetails = (id: string) => apiGet<KpRueckDetails | null>(`/api/incidents/${id}/kp-rueck-link`)
+/** «Übernehmen» or «behalten» for the value that was shown; 409 when KP Rück has another one by now. */
+export const answerKpRueck = (id: string, answer: In<'KpRueckAnswer'>) =>
+  apiPost<void>(`/api/incidents/${id}/kp-rueck-link/answer`, answer)
 export const archiveIncident = (id: string) => patchIncident(id, { is_archived: true })
 /** Every Verlauf row of an Einsatz as the server has it now – the last look before a fresh take
  *  is undone (App · undoTake): a row another tablet saved may not have reached this one yet. */

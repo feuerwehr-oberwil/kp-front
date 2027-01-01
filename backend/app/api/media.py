@@ -503,6 +503,11 @@ PAGE_EDGE = 2200
 _PAGE_QUALITY = 85
 
 
+def derived_keys(storage_key: str) -> tuple[str, str]:
+    """What is rendered beside a stored photo on first use."""
+    return _thumb_key(storage_key), page_key(storage_key)
+
+
 def page_key(storage_key: str) -> str:
     """Where a photo's Tafel page rendition lives in storage."""
     return f"{storage_key}.page{_EXT['image/jpeg']}"

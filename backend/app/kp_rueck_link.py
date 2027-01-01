@@ -9,7 +9,11 @@ what comes in our alarm webhook secret. Never on the demo, on staging, or for an
   whether that is certain, or asks its people.
 * **What goes out** is the whole state (``out_state``), on a change and as a sign of life. An Einsatz
   nobody used here says nothing, so KP Rück works as without KP Front.
-* **What comes in** is kept whole in ``in_state``; «Verbindung lösen» takes it away.
+* **What comes in** is kept whole in ``in_state``, and a device reads it with ``details``. An address and
+  a contact change nothing here before a tap. Who is assigned in KP Rück is not present yet.
+  «Verbindung lösen» takes all of it away.
+* **Photos** are read from KP Rück after its state named them. One that is in no Verlauf row goes when
+  KP Rück names it no more.
 
 No action on a device waits for KP Rück, and no transaction is open while it is asked. Logs name
 status codes only, never a person, a number or the secret.
@@ -23,30 +27,61 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import and_, or_, select
+from sqlalchemy import Text, and_, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import defer
 
-from . import live_link
+from . import live_link, storage
 from .config import is_staging, settings
 from .database import async_session_maker, dialect_insert
-from .live_link import AlarmRef, Answer, Envelope, Person, Place, Report, State
+from .live_link import (
+    Address,
+    AlarmRef,
+    Answer,
+    Contact,
+    Envelope,
+    Person,
+    Photo,
+    Place,
+    Report,
+    Shared,
+    State,
+    Track,
+    Verdict,
+)
 from .models import (
     INCIDENT_ACTIVE_STATUSES,
     DiveraEmergency,
     Incident,
+    JournalEntry,
     KpRueckDelivery,
     KpRueckLink,
+    Media,
     Personnel,
     PersonnelExternalIdentity,
 )
-from .schemas import KpRueckLinkOut
+from .schemas import (
+    KpRueckAddress,
+    KpRueckAssigned,
+    KpRueckContact,
+    KpRueckDetails,
+    KpRueckLinkOut,
+    KpRueckPhoto,
+)
 
 logger = logging.getLogger(__name__)
 
 #: An Einsatz KP Rück does not know yet goes on asking this long after its end: KP Rück was away.
 ASK_AFTER_END = timedelta(hours=24)
+
+#: Photos read per run, so an Einsatz with many of them holds up nothing else.
+PHOTOS_PER_TICK = 4
+PHOTO_RETRY = timedelta(minutes=1)
+#: The ``upload_id`` of a photo from KP Rück: it is never said back.
+PHOTO_MARK = "rueck-"
+_photo_wait: dict[uuid.UUID, datetime] = {}
 
 
 def enabled() -> bool:
@@ -77,15 +112,111 @@ def _time(value: object) -> datetime | None:
     return at if at is not None and at.tzinfo else None
 
 
+async def _ids(db: AsyncSession, people: set[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """The ids external systems gave these people («divera:123»)."""
+    found: dict[uuid.UUID, list[str]] = {}
+    if people:
+        for row in await db.scalars(
+            select(PersonnelExternalIdentity).where(PersonnelExternalIdentity.personnel_id.in_(people))
+        ):
+            found.setdefault(row.personnel_id, []).append(f"{row.provider}:{row.external_id}")
+    return {person: sorted(ids)[: live_link.IDS_MAX] for person, ids in found.items()}
+
+
 async def _as_person(db: AsyncSession, name: str) -> Person:
     """A name of this app as the link says it: with the roster's ids when one person has it."""
-    people = (await db.scalars(select(Personnel).where(Personnel.display_name == name))).all()
-    if len(people) != 1:
-        return Person(name=name[:200])
-    ids = await db.scalars(
-        select(PersonnelExternalIdentity).where(PersonnelExternalIdentity.personnel_id == people[0].id)
+    people = (await db.scalars(select(Personnel.id).where(Personnel.display_name == name))).all()
+    ids = await _ids(db, set(people)) if len(people) == 1 else {}
+    return Person(name=name[:200], ids=ids.get(people[0], []) if ids else [])
+
+
+def _uuid(value: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
+
+
+async def _present(db: AsyncSession, attendance: dict[str, Any]) -> list[Person]:
+    """Who is present now, a guest by name only, in the order of arrival."""
+    here = {key: e for key, e in attendance.items() if isinstance(e, dict) and e.get("status") == "present"}
+    ids = await _ids(db, {person for key in here if (person := _uuid(key)) is not None})
+    people = []
+    for key, entry in here.items():
+        name = str(entry.get("displayNameSnapshot") or "").strip()
+        if not name:
+            continue
+        stays = entry.get("intervals")
+        stay = stays[-1] if isinstance(stays, list) and stays and isinstance(stays[-1], dict) else {}
+        since = _time(stay.get("from")) or _time(entry.get("checkedInAt"))
+        person = _uuid(key)
+        people.append(Person(name=name[:200], ids=ids.get(person, []) if person else [], since=since))
+    far = datetime.max.replace(tzinfo=UTC)
+    return sorted(people, key=lambda person: (person.since or far, person.name))[:500]
+
+
+async def _own_photos(db: AsyncSession, inc_id: uuid.UUID, said: list[str] | None) -> list[Photo]:
+    """The photos a device counted in the Verlauf, without those from KP Rück."""
+    wanted = [photo for value in said or [] if (photo := _uuid(value)) is not None]
+    if not wanted:
+        return []
+    rows = await db.scalars(
+        select(Media)
+        .where(
+            Media.incident_id == inc_id,
+            Media.id.in_(wanted),
+            Media.kind == "photo",
+            or_(Media.upload_id.is_(None), Media.upload_id.not_like(f"{PHOTO_MARK}%")),
+        )
+        .order_by(Media.created_at, Media.id)
     )
-    return Person(name=name[:200], ids=sorted(f"{i.provider}:{i.external_id}" for i in ids)[: live_link.IDS_MAX])
+    return [Photo(id=photo.id, at=_aware(photo.created_at)) for photo in rows][:500]
+
+
+def _address(inc: Incident) -> Address | None:
+    text = (inc.address or "").strip()[:1000]
+    lat, lng = (None if axis is None else float(axis) for axis in (inc.lat, inc.lng))
+    return Address(address=text, lat=lat, lng=lng) if text else None
+
+
+def _contact(meta: dict[str, Any]) -> Contact:
+    """The Kontaktperson of the Rapport. KP Rück keeps 50 characters of a number."""
+    name, phone = (str(meta.get(key) or "").strip() for key in ("kontaktperson", "kontaktpersonTelefon"))
+    return Contact(name=name[:500], phone=phone[:50])
+
+
+def _tracks(link: KpRueckLink) -> dict[Shared, Track]:
+    return {field: Track.model_validate(track) for field, track in (link.tracks or {}).items()}
+
+
+def _keep_tracks(link: KpRueckLink, tracks: dict[Shared, Track]) -> None:
+    link.tracks = {field: track.model_dump(mode="json") for field, track in tracks.items()}
+
+
+def _keys(inc: Incident, meta: dict[str, Any], theirs: State | None) -> dict[Shared, tuple[str, str | None]]:
+    """Both writings of the values both apps may write: ours, and theirs (None: KP Rück does not say)."""
+    key = live_link.value_key
+    return {
+        "address": (key(_address(inc)), key(theirs.address) if theirs and theirs.address else None),
+        "contact": (key(_contact(meta)), key(theirs.contact) if theirs and theirs.contact else None),
+    }
+
+
+async def _report_meta(db: AsyncSession, incident_id: uuid.UUID) -> dict[str, Any]:
+    meta = await db.scalar(select(Incident.map_workspace_json["reportMeta"]).where(Incident.id == incident_id))
+    return meta if isinstance(meta, dict) else {}
+
+
+def _follow(link: KpRueckLink, inc: Incident, meta: dict[str, Any]) -> dict[Shared, Track]:
+    """The tracks after this look at both apps' values. ``link`` is locked."""
+    before = _tracks(link)
+    tracks = {
+        field: live_link.follow(field, before.get(field, Track()), mine, theirs)
+        for field, (mine, theirs) in _keys(inc, meta, _state(link)).items()
+    }
+    if tracks != before:
+        _keep_tracks(link, tracks)
+    return tracks
 
 
 async def out_state(
@@ -94,8 +225,16 @@ async def out_state(
     """What this app says about its Einsatz. ``meta`` and ``attendance`` are the workspace's."""
     summary = str(meta.get("summary") or "").strip()
     leader = str(meta.get("einsatzleiter") or link.shown_leader or "").strip()
-    used = bool(summary or leader or attendance or inc.report_done_at)
-    state = State()
+    contact = _contact(meta)
+    used = bool(summary or leader or attendance or inc.report_done_at or live_link.value_key(contact))
+    tracks = _follow(link, inc, meta)
+    state = State(
+        address=_address(inc),
+        contact=contact,
+        refused={field: track.refused for field, track in sorted(tracks.items()) if track.refused},
+        people=await _present(db, attendance),
+        photos=await _own_photos(db, inc.id, link.photo_ids),
+    )
     if not inc.is_open and (used or inc.editor_opened_at is not None):
         state.closed_at = _aware(inc.last_closed_at or inc.closed_at or inc.updated_at)
     # The vehicles' positions record it without anybody here, so it does not wait for «used».
@@ -274,7 +413,7 @@ async def _settle(db: AsyncSession, sent: _Outgoing, result: Answer | httpx.HTTP
         return
     link.attempts, link.next_attempt_at = 0, None
     if sent.envelope.exercise:
-        await _forget(link)
+        await _forget(db, link)
         await db.delete(link)
         return
     if live_link.newer_turn(result.turn, result.released, link.turn, link.released):
@@ -288,7 +427,7 @@ async def _settle(db: AsyncSession, sent: _Outgoing, result: Answer | httpx.HTTP
         link.sent_digest = None
         if result.status != "paused" and link.card_id is not None and not link.released:
             # The card is gone, or another Einsatz counts there.
-            await _forget(link)
+            await _forget(db, link)
             link.card_id = link.card_number = None
         link.next_attempt_at = now + live_link.HEARTBEAT
         return
@@ -318,9 +457,10 @@ async def _connect(
         await append_system_row(db, link.incident_id, icon="arrow", text=f"Mit KP Rück verbunden{which}")
 
 
-async def _forget(link: KpRueckLink) -> None:
+async def _forget(db: AsyncSession, link: KpRueckLink) -> None:
     """Take away what came from KP Rück. What people typed or confirmed here stays."""
-    link.in_state, link.in_version, link.in_at = None, 0, None
+    link.in_state, link.in_version, link.in_at, link.tracks = None, 0, None, None
+    await _drop_photos(db, link.incident_id, set())
 
 
 async def _turn(db: AsyncSession, link: KpRueckLink, *, released: bool, turn: int) -> None:
@@ -330,7 +470,7 @@ async def _turn(db: AsyncSession, link: KpRueckLink, *, released: bool, turn: in
     link.released, link.turn = released, turn
     link.sent_digest, link.attempts, link.next_attempt_at = None, 0, None
     if released:
-        await _forget(link)
+        await _forget(db, link)
     text = "Verbindung zu KP Rück gelöst" if released else "Wieder mit KP Rück verbunden"
     await append_system_row(db, link.incident_id, icon="arrow", text=text)
 
@@ -351,17 +491,126 @@ async def tick(
         if await is_demo_deployment(db):
             return
         due = await _due(db, at)
+        connected = list(
+            await db.scalars(
+                select(KpRueckLink.incident_id).where(
+                    KpRueckLink.card_id.is_not(None), KpRueckLink.released.is_(False), KpRueckLink.in_state.is_not(None)
+                )
+            )
+        )
         await db.commit()
-    if not due:
+    if not due and not connected:
         return
     async with httpx.AsyncClient(
         timeout=live_link.TIMEOUT_SECONDS, trust_env=False, follow_redirects=False, transport=transport
     ) as client:
         results = await asyncio.gather(*(_post(client, sent.envelope) for sent in due))
-    for sent, result in zip(due, results, strict=True):
-        async with factory() as db:
-            await _settle(db, sent, result, at)
-            await db.commit()
+        for sent, result in zip(due, results, strict=True):
+            async with factory() as db:
+                await _settle(db, sent, result, at)
+                await db.commit()
+        await _sync_photos(factory, client, connected, at)
+
+
+# ---------------------------------------------------------------- photos
+
+
+async def _drop_photos(db: AsyncSession, incident_id: uuid.UUID, keep: set[uuid.UUID]) -> None:
+    """Remove the photos KP Rück names no more, but none that somebody took into the Verlauf."""
+    from .api.media import derived_keys  # lazy: app.api imports this module
+
+    for photo in await db.scalars(
+        select(Media).where(Media.incident_id == incident_id, Media.upload_id.like(f"{PHOTO_MARK}%"))
+    ):
+        if _uuid((photo.upload_id or "").removeprefix(PHOTO_MARK)) in keep or await _in_verlauf(db, photo):
+            continue
+        for key in (photo.storage_key, *derived_keys(photo.storage_key)):
+            storage.delete_after_commit(db, key)
+        await db.delete(photo)
+
+
+async def _in_verlauf(db: AsyncSession, photo: Media) -> bool:
+    row = select(JournalEntry.id).where(
+        JournalEntry.incident_id == photo.incident_id, cast(JournalEntry.row_json, Text).contains(str(photo.id))
+    )
+    return await db.scalar(row.limit(1)) is not None
+
+
+async def _sync_photos(
+    factory: async_sessionmaker[AsyncSession], client: httpx.AsyncClient, incidents: list[uuid.UUID], now: datetime
+) -> None:
+    """Bring the photos from KP Rück in line with what it names. No transaction is open while one is read."""
+    wanted: list[tuple[uuid.UUID, uuid.UUID, Photo]] = []
+    async with factory() as db:
+        for link in await db.scalars(select(KpRueckLink).where(KpRueckLink.incident_id.in_(incidents))):
+            state = _state(link)
+            if state is None or state.photos is None or link.card_id is None:
+                continue
+            await _drop_photos(db, link.incident_id, {photo.id for photo in state.photos})
+            marks = select(Media.upload_id).where(
+                Media.incident_id == link.incident_id, Media.upload_id.like(f"{PHOTO_MARK}%")
+            )
+            have = set(await db.scalars(marks))
+            wanted += [(link.incident_id, link.card_id, p) for p in state.photos if f"{PHOTO_MARK}{p.id}" not in have]
+        await db.commit()
+    due = [entry for entry in wanted if _photo_wait.get(entry[2].id, now) <= now][:PHOTOS_PER_TICK]
+    for incident_id, card_id, photo in due:
+        _photo_wait[photo.id] = now + PHOTO_RETRY
+        content = await _read_photo(client, card_id, photo.id)
+        if content is not None and await _keep_photo(factory, incident_id, photo, content):
+            _photo_wait.pop(photo.id, None)
+
+
+async def _read_photo(client: httpx.AsyncClient, card_id: uuid.UUID, photo_id: uuid.UUID) -> bytes | None:
+    try:
+        response = await client.get(
+            live_link.photo_url(settings.kp_rueck_alarm_url, card_id, photo_id),
+            headers={"X-Webhook-Secret": settings.kp_rueck_alarm_secret},
+        )
+    except httpx.HTTPError as exc:
+        logger.warning("KP Rück did not give a photo: %s", type(exc).__name__)
+        return None
+    return response.content if response.status_code == 200 else None
+
+
+async def _keep_photo(
+    factory: async_sessionmaker[AsyncSession], incident_id: uuid.UUID, photo: Photo, content: bytes
+) -> bool:
+    from .api.media import refuse_too_many_pixels, stored_extension  # lazy: app.api imports this module
+
+    try:
+        key = storage.new_key(f"media/{incident_id}", stored_extension("photo", "image/jpeg", content[:64]))
+        await storage.aput_bytes(key, content)
+        await refuse_too_many_pixels(key)
+    except HTTPException as exc:
+        logger.warning("A photo of KP Rück was not kept: %s", exc.status_code)
+        return False
+    async with factory() as db:
+        storage.created_in_transaction(db, key)
+        link = await db.get(KpRueckLink, incident_id, with_for_update=True)
+        if link is None or link.released:
+            await db.rollback()
+            return False
+        db.add(
+            Media(
+                incident_id=incident_id,
+                kind="photo",
+                storage_key=key,
+                content_type="image/jpeg",
+                upload_id=f"{PHOTO_MARK}{photo.id}",
+            )
+        )
+        await db.commit()
+    return True
+
+
+async def photo_for_rueck(db: AsyncSession, incident_id: uuid.UUID, photo_id: uuid.UUID) -> Media | None:
+    """A photo of a connected Einsatz that its state names, for KP Rück."""
+    link = await db.get(KpRueckLink, incident_id)
+    if not enabled() or link is None or link.released or link.card_id is None:
+        return None
+    named = await _own_photos(db, incident_id, link.photo_ids)
+    return await db.get(Media, photo_id) if photo_id in {photo.id for photo in named} else None
 
 
 # ---------------------------------------------------------------- what comes in
@@ -392,6 +641,7 @@ async def receive(db: AsyncSession, envelope: Envelope, *, now: datetime | None 
     if envelope.state is not None:
         if live_link.news(envelope.version, link.in_version):
             link.in_state, link.in_version = envelope.state.model_dump(mode="json"), envelope.version
+            _follow(link, inc, await _report_meta(db, inc.id))
         if envelope.version == link.in_version:
             link.in_at = now
     return Answer(status="linked", incident=inc.id, have=link.in_version, turn=link.turn)
@@ -446,9 +696,129 @@ async def decide(db: AsyncSession, incident_id: uuid.UUID, *, released: bool) ->
     return True
 
 
-async def note_derived(db: AsyncSession, incident_id: uuid.UUID, *, report_open: int, leader: str | None) -> None:
-    """What only a device can derive: how many details the Rapport misses, and the Einsatzleiter
-    drawn on the Lage while the Rapport names none."""
+async def _look(
+    db: AsyncSession, inc: Incident
+) -> tuple[KpRueckLink, State, dict[Shared, Track], dict[Shared, Verdict]] | None:
+    """The link with both apps' values judged, or None while nothing of KP Rück is here."""
+    link = await db.get(KpRueckLink, inc.id, with_for_update=True, populate_existing=True)
+    state = _state(link) if link is not None and not link.released else None
+    if link is None or state is None or not enabled():
+        return None
+    meta = await _report_meta(db, inc.id)
+    tracks = _follow(link, inc, meta)
+    verdicts = {
+        field: live_link.judge(field, tracks[field], mine, theirs or "", state.refused.get(field))
+        for field, (mine, theirs) in _keys(inc, meta, state).items()
+    }
+    if verdicts["address"] == "refused" and state.address:
+        # Decided in KP Rück: this Einsatz keeps its own, and the two say that they differ.
+        tracks["address"] = tracks["address"].model_copy(update={"base": live_link.value_key(state.address)})
+        _keep_tracks(link, tracks)
+    return link, state, tracks, verdicts
+
+
+async def details(db: AsyncSession, inc: Incident) -> KpRueckDetails | None:
+    """What KP Rück says about this Einsatz, for a device that writes the record. Not for a link."""
+    from .alarm_update import handover_pending  # lazy: app.alarm_update imports half the app
+
+    looked = await _look(db, inc)
+    if looked is None:
+        return None
+    link, state, tracks, verdicts = looked
+    people = (await db.execute(select(Personnel.id, Personnel.display_name))).tuples().all()
+    ids = await _ids(db, {person_id for person_id, _name in people})
+    known = {person_id: Person(name=name, ids=ids.get(person_id, [])) for person_id, name in people}
+
+    def here(person: Person) -> uuid.UUID | None:
+        fits = [person_id for person_id, one in known.items() if live_link.same_person(person, one)]
+        return fits[0] if len(fits) == 1 else None
+
+    shown = KpRueckDetails(
+        people=[KpRueckAssigned(name=p.name, personnel_id=here(p)) for p in state.people or []],
+        vehicles=state.vehicles or [],
+        photos=[
+            KpRueckPhoto(id=photo.id, at=_aware(photo.created_at))
+            for photo in await db.scalars(
+                select(Media)
+                .where(Media.incident_id == inc.id, Media.upload_id.like(f"{PHOTO_MARK}%"))
+                .order_by(Media.created_at, Media.id)
+            )
+            if not await _in_verlauf(db, photo)
+        ],
+    )
+    contact, track = state.contact, tracks["contact"]
+    if contact and verdicts["contact"] in ("theirs", "refused", "both"):
+        shown.contact = KpRueckContact(name=contact.name, phone=contact.phone, conflict=verdicts["contact"] == "both")
+    elif contact and verdicts["contact"] == "same" and track.taken == live_link.value_key(contact):
+        shown.contact_from_rueck_at = track.taken_at
+    if state.address and verdicts["address"] != "same" and not handover_pending(inc):
+        ask = verdicts["address"] in ("theirs", "both")
+        there, mine = state.refused.get("address"), live_link.value_key(_address(inc))
+        decided = tracks["address"].refused or (there and live_link.same_value("address", there, mine))
+        if ask or decided:
+            shown.address = KpRueckAddress(address=state.address.address, ask=ask, at=link.in_at)
+    return shown
+
+
+async def answer_shared(
+    db: AsyncSession, inc: Incident, field: Shared, *, value: str, take: bool, user_id: uuid.UUID
+) -> bool:
+    """One tap on KP Rück's address or contact. False when it says something else by now. The contact
+    itself is written by the device, like everything in the Rapport."""
+    looked = await _look(db, inc)
+    if looked is None:
+        return False
+    link, state, tracks, _verdicts = looked
+    offered = state.address if field == "address" else state.contact
+    said = offered.address if isinstance(offered, Address) else f"{offered.name}|{offered.phone}" if offered else None
+    if offered is None or said != value:
+        return False
+    key = live_link.value_key(offered)
+    if not take:
+        tracks[field] = live_link.refuse(tracks[field], key)
+    else:
+        tracks[field] = live_link.take(key, datetime.now(UTC))
+        if isinstance(offered, Address):
+            await _take_address(db, inc, offered, user_id)
+    _keep_tracks(link, tracks)
+    return True
+
+
+async def _take_address(db: AsyncSession, inc: Incident, there: Address, user_id: uuid.UUID) -> None:
+    from . import audit  # lazy: app.api imports this module
+    from .alarm_update import geocode
+    from .api.journal import append_system_row
+
+    before = {"address": inc.address, "lat": inc.lat, "lng": inc.lng}
+    inc.address, inc.address_pin = there.address, None
+    at = (there.lat, there.lng) if there.lat is not None and there.lng is not None else None
+    if at is None:
+        # KP Rück has no place for it: a guess, or no pin. The old one would be wrong.
+        at = await geocode(there.address)
+        inc.address_pin = "guess" if at else None
+    inc.lat, inc.lng = at or (None, None)
+    changed = {
+        name: {"from": float(old) if name != "address" and old is not None else old, "to": getattr(inc, name)}
+        for name, old in before.items()
+    }
+    await audit.append_event(
+        db, incident_id=inc.id, op_type="meta.change", source="kp-rueck", user_id=user_id, payload={"fields": changed}
+    )
+    await append_system_row(db, inc.id, icon="arrow", text=f"Adresse aus KP Rück übernommen: {there.address}")
+
+
+async def note_derived(
+    db: AsyncSession,
+    incident_id: uuid.UUID,
+    *,
+    report_open: int,
+    leader: str | None,
+    photos: list[uuid.UUID] | None,
+) -> None:
+    """What only a device can derive: how many details the Rapport misses, the Einsatzleiter drawn on
+    the Lage while the Rapport names none, and the photos that stand in the Verlauf."""
     link = await db.get(KpRueckLink, incident_id, with_for_update=True, populate_existing=True)
     if link is not None:
         link.report_open, link.shown_leader = report_open, (leader or "").strip()[:200] or None
+        if photos is not None:
+            link.photo_ids = sorted(str(photo) for photo in photos)

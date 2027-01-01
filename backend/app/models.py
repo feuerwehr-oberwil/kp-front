@@ -898,6 +898,9 @@ class KpRueckLink(Base):
     #: what only a device can derive (kp_rueck_link.note_derived)
     report_open: Mapped[int | None] = mapped_column(Integer, nullable=True)
     shown_leader: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photo_ids: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    #: what is known of the address and the contact both apps may write (live_link.Track by field)
+    tracks: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     in_state: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     in_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

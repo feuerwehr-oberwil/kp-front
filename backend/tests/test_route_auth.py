@@ -84,6 +84,7 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/api/divera/webhook"): _OWN_SECRET,
     ("POST", "/api/alarms"): _OWN_SECRET,
     ("POST", "/api/alarms/link"): _OWN_SECRET,
+    ("GET", "/api/alarms/link/{incident_id}/photos/{photo_id}"): _OWN_SECRET,
     ("POST", "/api/alarms/milestones"): _OWN_SECRET,
     ("POST", "/api/firehub/webhook"): _OWN_SECRET,
     ("POST", "/api/traccar/fake"): _OWN_SECRET + ", and TRACCAR_FAKE",

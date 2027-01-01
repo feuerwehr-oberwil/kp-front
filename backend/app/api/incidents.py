@@ -81,6 +81,8 @@ from ..schemas import (
     IncidentFull,
     IncidentMeta,
     IncidentPatch,
+    KpRueckAnswer,
+    KpRueckDetails,
     KpRueckLinkDecision,
     KpRueckLinkDerived,
     SignatureCheckIn,
@@ -1220,7 +1222,27 @@ async def note_kp_rueck_derived(
     """What a device derives for KP Rück: the Rapport's missing details and the Einsatzleiter on the Lage."""
     await get_incident_or_404(db, incident_id)
     if kp_rueck_link.enabled():
-        await kp_rueck_link.note_derived(db, incident_id, report_open=body.report_open, leader=body.leader)
+        await kp_rueck_link.note_derived(
+            db, incident_id, report_open=body.report_open, leader=body.leader, photos=body.photos
+        )
+
+
+@router.get("/{incident_id}/kp-rueck-link", response_model=KpRueckDetails | None)
+async def read_kp_rueck_details(
+    incident_id: uuid.UUID, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> KpRueckDetails | None:
+    """What KP Rück says about the Einsatz. Names and a number: only for who writes the record."""
+    return await kp_rueck_link.details(db, await get_incident_or_404(db, incident_id))
+
+
+@router.post("/{incident_id}/kp-rueck-link/answer", status_code=status.HTTP_204_NO_CONTENT)
+async def answer_kp_rueck(
+    incident_id: uuid.UUID, body: KpRueckAnswer, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> None:
+    """One tap on KP Rück's address or contact; 409 when KP Rück says something else by now."""
+    inc = await get_incident_or_404(db, incident_id)
+    if not await kp_rueck_link.answer_shared(db, inc, body.field, value=body.value, take=body.take, user_id=user.id):
+        raise HTTPException(status_code=409, detail="KP Rück hat das inzwischen geändert – bitte neu prüfen")
 
 
 # The one accepted maintenance exception is whole-incident hard deletion through `/admin`:

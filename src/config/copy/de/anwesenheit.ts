@@ -225,6 +225,32 @@ export const anwesenheitCopy = {
     wholeIncident: 'Ganzer Einsatz',
     untilIncidentEnd: 'bis Einsatzende',
   },
+  // Was KP Rück zum Einsatz sagt (Live-Link): Zugeteilte, Adresse, Kontaktperson, Fotos
+  kpRueck: {
+    assigned: 'Von KP Rück zugeteilt',
+    vehicle: 'Fahrzeug: {names}',
+    vehicles: 'Fahrzeuge: {names}',
+    asOf: 'KP Rück · Stand {t}',
+    silent: 'KP Rück · keine Verbindung · Stand {t}',
+    assignedHint: 'Zugeteilt ist noch nicht anwesend – erst «da» erfasst jemanden.',
+    silentHint: 'KP Rück ist nicht erreichbar. Die Liste kann alt sein. Alle Namen unten lassen sich wie immer erfassen.',
+    allHere: 'Alle Zugeteilten sind erfasst.',
+    addressTitle: 'KP Rück meldet eine andere Adresse',
+    addressSub: 'Hier: {here} · KP Rück, {t}: {there}',
+    addressKeep: '{here} behalten',
+    keepEmpty: 'Ohne Adresse lassen',
+    addressDiffers: 'In KP Rück: {there}',
+    take: 'Übernehmen',
+    keepOwn: 'Eigene behalten',
+    from: 'aus KP Rück',
+    contactFrom: 'Kontaktperson aus KP Rück',
+    contactConflict: 'aus KP Rück, hier steht etwas anderes',
+    takenAt: 'aus KP Rück · {t}',
+    photos: 'Aus KP Rück',
+    photoTake: 'In den Verlauf übernehmen',
+    photoRow: 'Foto aus KP Rück',
+    failed: 'Nicht gespeichert – bitte neu prüfen',
+  },
   // «Anrückend» — die Divera-Rückmeldungen über der Anwesenheit (AnrueckendBlock, X1 08.10.2026).
   // Nur ja / nein und Namen (Besitzer, 09.10.2026). ⚠️ Eine Divera-Antwort ist KEINE Anwesenheit:
   // erst «da» erfasst jemanden. «kommt nicht» ist nur eine Zahl im Kopf, keine Namensliste

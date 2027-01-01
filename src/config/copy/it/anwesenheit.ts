@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'anwesenheit' | 'anrueckend' | 'zeitplan' | 'schichten'
+  | 'anwesenheit' | 'anrueckend' | 'kpRueck' | 'zeitplan' | 'schichten'
 
 export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
   anwesenheit: {
@@ -111,6 +111,31 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     incidentEnd: 'Fine intervento',
     wholeIncident: 'Intero intervento',
     untilIncidentEnd: 'fino alla fine',
+  },
+  kpRueck: {
+    assigned: 'Assegnati da KP Rück',
+    vehicle: 'Veicolo: {names}',
+    vehicles: 'Veicoli: {names}',
+    asOf: 'KP Rück · stato {t}',
+    silent: 'KP Rück · nessuna connessione · stato {t}',
+    assignedHint: 'Assegnato non vuol dire presente – solo «qui» registra qualcuno.',
+    silentHint: 'KP Rück non è raggiungibile. L’elenco può essere vecchio. Tutti i nomi qui sotto si registrano come sempre.',
+    allHere: 'Tutti gli assegnati sono registrati.',
+    addressTitle: 'KP Rück segnala un altro indirizzo',
+    addressSub: 'Qui: {here} · KP Rück, {t}: {there}',
+    addressKeep: 'Mantenere {here}',
+    keepEmpty: 'Lasciare senza indirizzo',
+    addressDiffers: 'In KP Rück: {there}',
+    take: 'Riprendere',
+    keepOwn: 'Mantenere il nostro',
+    from: 'da KP Rück',
+    contactFrom: 'Persona di contatto da KP Rück',
+    contactConflict: 'da KP Rück, qui è inserito altro',
+    takenAt: 'da KP Rück · {t}',
+    photos: 'Da KP Rück',
+    photoTake: 'Riprendere nel giornale',
+    photoRow: 'Foto da KP Rück',
+    failed: 'Non salvato – verificare di nuovo',
   },
   anrueckend: {
     title: 'In arrivo',

@@ -20,6 +20,7 @@ import type { ReportSignature } from '../lib/reportSignature'
 import type { Person, TimelineEvent, Trupp, AttendanceState, MittelEntry, Entity, Drawing, PlanDocument, LayerDef, Incident, MapCamera, BoardDoc, BuildingDoc, ReportAttachment, CaptionMode, ReactivateResult } from '../types'
 import { useLiveValue, type LiveValue } from '../lib/liveValue'
 import { ReportPreflight } from './lazySurfaces'
+import type { useKpRueckDetails } from '../lib/useKpRueckDetails'
 import type { WorkspaceMode } from './types'
 
 export interface RapportSurfaceProps {
@@ -91,6 +92,10 @@ export interface RapportSurfaceProps {
   loginName?: string
   /** a Rapport link's session, whose crew list is cut: reads that list again (components/useReportSignatures · useSignatureLock) */
   refreshCutCrew?: () => void
+  /** what KP Rück says about the Einsatz (lib/useKpRueckDetails) */
+  kpRueck: ReturnType<typeof useKpRueckDetails>
+  /** put a photo of KP Rück into the Verlauf, and so into the Rapport */
+  onTakeKpRueckPhoto: (id: string) => void
 }
 
 export function RapportSurface({
@@ -101,6 +106,7 @@ export function RapportSurface({
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
   setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly, replayActive,
   confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, handoverSignatures, signHandover, saveNow, loginName, refreshCutCrew,
+  kpRueck, onTakeKpRueckPhoto,
 }: RapportSurfaceProps) {
   const view = useLiveValue(camera)
   return (
@@ -112,6 +118,8 @@ export function RapportSurface({
         <Suspense fallback={<div className="rp-backdrop"><div className="workspace-loading"><LoadingStatus size="surface">{appConfig.copy.loading}</LoadingStatus></div></div>}><ReportPreflight
           incident={incidentMeta}
           reportMeta={reportMeta}
+          kpRueck={canEditRapport ? kpRueck : undefined}
+          onTakeKpRueckPhoto={canEditRapport && canWriteRecord ? onTakeKpRueckPhoto : undefined}
           personnel={pickablePersonnel}
           presentIds={presentIds}
           events={timeline}

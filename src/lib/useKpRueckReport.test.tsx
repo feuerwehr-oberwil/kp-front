@@ -22,10 +22,17 @@ it('says its values once, and again only when its own values change', async () =
   await settle()
   next({})
   await settle()
-  expect(note.mock.calls).toEqual([['i1', { report_open: 3, leader: null }]])
+  expect(note.mock.calls).toEqual([['i1', { report_open: 3, leader: null, photos: [] }]])
   next({ open: 2, leader: 'Muster Anna' })
   await settle()
-  expect(note).toHaveBeenLastCalledWith('i1', { report_open: 2, leader: 'Muster Anna' })
+  expect(note).toHaveBeenLastCalledWith('i1', { report_open: 2, leader: 'Muster Anna', photos: [] })
+})
+
+it('names the photos the server has, each once', async () => {
+  const photo = '11111111-2222-4333-8444-555555555555'
+  start({ photoUrls: [`/api/media/${photo}`, 'blob:http://localhost/waiting', `/api/media/${photo}`] })
+  await settle()
+  expect(note).toHaveBeenLastCalledWith('i1', { report_open: 3, leader: null, photos: [photo] })
 })
 
 it('tries again on its own', async () => {
@@ -47,7 +54,7 @@ it('says a value it returned to while the one between was still on its way', asy
   next({ open: 3 })
   arrive()
   await settle()
-  expect(note).toHaveBeenLastCalledWith('i1', { report_open: 3, leader: null })
+  expect(note).toHaveBeenLastCalledWith('i1', { report_open: 3, leader: null, photos: [] })
 })
 
 it.each([{ link: null }, { enabled: false }, { link: { ...link(), status: 'released' as const } }])(

@@ -130,7 +130,8 @@ async def test_an_einsatz_nobody_used_here_says_nothing_of_a_rapport(signed_in, 
     await _open(signed_in, db_session)
     await rueck.tick()
     await rueck.tick(3)
-    assert rueck.got[1].state == live_link.State()
+    said = rueck.got[1].state
+    assert said and (said.report, said.leader, said.closed_at, said.people) == (None, None, None, [])
 
 
 async def test_an_arrival_the_vehicles_recorded_goes_without_anybody_here(signed_in, db_session, rueck):
@@ -138,7 +139,8 @@ async def test_an_arrival_the_vehicles_recorded_goes_without_anybody_here(signed
     await _write(db_session, inc, reportMeta={"fahrzeuge": [{"id": "v1", "vorOrt": "2026-07-08T12:10:00Z"}]})
     await rueck.tick()
     await rueck.tick(3)
-    assert rueck.got[1].state == live_link.State(on_site_since=datetime(2026, 7, 8, 12, 10, tzinfo=UTC))
+    said = rueck.got[1].state
+    assert said and (said.report, said.on_site_since) == (None, datetime(2026, 7, 8, 12, 10, tzinfo=UTC))
 
 
 async def test_a_leader_with_more_ids_than_the_link_takes_stops_nothing(signed_in, db_session, rueck):
