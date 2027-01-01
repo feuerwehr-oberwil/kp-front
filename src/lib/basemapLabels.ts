@@ -11,7 +11,7 @@ import { tileRequestUrl, tilesForBounds, type LngLatBounds } from './offlineTile
 //
 // The layers are CARTO's own (scripts/vendor-map-labels.mjs, from the Voyager GL style the raster
 // is rendered from): the same names in the same places. Day keeps CARTO's colours; night paints
-// them light on a black halo, the way the dark raster's own labels were lifted to white.
+// them a soft grey on a dark halo, the house numbers one step back.
 
 /** CARTO's vector tiles behind its basemaps – no key needed. TileJSON maxzoom is 14; MapLibre
  *  overzooms from there, so one zoom level carries every name down to the house numbers. */
@@ -29,7 +29,8 @@ const GLYPH_FILES = ['NotoSans-Regular', 'NotoSans-Bold'].flatMap((font) =>
 
 /** CARTO's sizes × this – the factor the owner picked between 1.3 and 1.6 on a phone. */
 const LABEL_SCALE = 1.3
-const NIGHT_PAINT = { 'text-color': '#e4e4e4', 'text-halo-color': '#000000', 'text-halo-width': 1.2 }
+const NIGHT_PAINT = { 'text-color': '#b6bfc8', 'text-halo-color': '#101419', 'text-halo-width': 1.2 }
+const NIGHT_NUMBER = '#98a2ac'
 
 // Vendored from a style MapLibre itself renders; the JSON's inferred types are just wider.
 const LAYERS = vendored as unknown as readonly SymbolLayerSpecification[]
@@ -53,7 +54,7 @@ export function labelLayers(source: string, idPrefix: string, night: boolean, sc
     id: `${idPrefix}-${l.id}`,
     source,
     layout: { ...l.layout, ...(l.layout?.['text-size'] != null && { 'text-size': scaleTextSize(l.layout['text-size'], scale) }) },
-    paint: night ? { ...l.paint, ...NIGHT_PAINT } : l.paint,
+    paint: night ? { ...l.paint, ...NIGHT_PAINT, ...(l.id === 'housenumber' && { 'text-color': NIGHT_NUMBER }) } : l.paint,
   }))
 }
 

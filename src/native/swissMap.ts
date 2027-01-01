@@ -10,6 +10,7 @@ import type { ExpressionSpecification, FillLayerSpecification, FilterSpecificati
 import type * as Browser from '../lib/swissMap'
 import { deploymentDefaultCenter } from '../lib/deploymentConfig'
 import { MAP_GLYPHS } from '../lib/basemapLabels'
+import { ABOVE_GROUND } from '../lib/incidentBuilding'
 import { VECTOR_TILE_MAX_ZOOM } from '../lib/offlineTiles'
 
 const TILES = 'https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0/{z}/{x}/{y}.pbf'
@@ -34,10 +35,10 @@ const DAY = {
   border: '#c9b6cf', street: '#5f5a53', house: '#8a6f4c', place: '#3d3a36', field: '#8f887e', poi: '#6d6a76',
 }
 const NIGHT: typeof DAY = {
-  abroad: '#0b0d0f', ground: '#15181c', wood: '#1b2420', green: '#191f1d', ice: '#1e262b', rock: '#1d2023', public: '#1f1d22',
-  parking: '#1c2024', water: '#1d2b36', waterText: '#7fa6b8', building: '#2a2f36', buildingEdge: '#3d444d',
-  roadEdge: '#0f1114', mainRoad: '#5a5236', road: '#3a414a', path: '#4b525b', rail: '#444a52', power: '#383e46',
-  border: '#5a4b62', street: '#b9c1ca', house: '#a3937a', place: '#e3e7ec', field: '#7d858e', poi: '#98a0ad',
+  abroad: '#090b0d', ground: '#101419', wood: '#16201b', green: '#141b19', ice: '#19222a', rock: '#181c20', public: '#1a191f',
+  parking: '#171b20', water: '#182632', waterText: '#7fa6b8', building: '#242b30', buildingEdge: '#46505a',
+  roadEdge: '#0b0e11', mainRoad: '#4a4633', road: '#343d45', path: '#434b54', rail: '#3d434b', power: '#31373f',
+  border: '#504357', street: '#b6bfc8', house: '#98a2ac', place: '#ccd3da', field: '#757d86', poi: '#8f97a4',
 }
 
 const MAIN = ['primary', 'secondary', 'tertiary']
@@ -68,7 +69,6 @@ const street = is('class', ...STREETS)
 // about 11, 7.5 and 5.5 metres
 const streetWidth = onGround(5, byClass(0.8, 0.4, 0.2), 10, byClass(2, 1.1, 0.4), 13, byClass(3, 1.8, 1), 20, byClass(220, 150, 110))
 const streetEdge = onGround(5, byClass(1, 0.6, 0.3), 10, byClass(3, 1.8, 0.6), 13, byClass(4.4, 3, 2), 20, byClass(228, 158, 116))
-const houses = not(is('class', 'covered_bridge', 'underground', 'coverage'))
 
 /** Bottom to top. `source` and the id prefix are added by `vectorBaseLayers`. */
 function rules(c: typeof DAY) {
@@ -106,8 +106,8 @@ function rules(c: typeof DAY) {
     { id: 'street-edge', type: 'line', layer: 'transportation', filter: all(ground, street), layout: round, paint: streetEdges },
     { id: 'street', type: 'line', layer: 'transportation', filter: all(ground, street), layout: round, paint: streetFill },
 
-    { id: 'house', type: 'fill', layer: 'building', minzoom: 13, filter: houses, paint: { 'fill-color': c.building } },
-    { id: 'house-edge', type: 'line', layer: 'building', minzoom: 15, filter: houses, paint: { 'line-color': c.buildingEdge, 'line-width': zoomed(15, 0.5, 19, 1.4) } },
+    { id: 'house', type: 'fill', layer: 'building', minzoom: 13, filter: ABOVE_GROUND, paint: { 'fill-color': c.building } },
+    { id: 'house-edge', type: 'line', layer: 'building', minzoom: 15, filter: ABOVE_GROUND, paint: { 'line-color': c.buildingEdge, 'line-width': zoomed(15, 0.5, 19, 1.4) } },
     { id: 'platform', type: 'fill', layer: 'construct', minzoom: 14, paint: { 'fill-color': c.parking } },
 
     { id: 'bridge-edge', type: 'line', layer: 'transportation', filter: all(bridge, street), paint: streetEdges },
