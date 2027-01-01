@@ -37,9 +37,9 @@ describe('shortLineArrow', () => {
     expect(east?.at[0]).toBeCloseTo(7.0005, 6)
     expect(shortLineArrow([[7, 47.001], [7, 47]], 64)?.deg).toBeCloseTo(180)
   })
-  it('hands over at the first whole zoom where the line is 80 px long', () => {
-    // 0.001° of longitude is 512 · 2^z / 360 000 px: 46.6 px at zoom 15, 93.2 px at 16
-    expect(shortLineArrow([[7, 47], [7.001, 47]], 64)?.until).toBe(16)
+  it('hands over at the first whole zoom where the line is twice the gap long', () => {
+    // 0.001° of longitude is 512 · 2^z / 360 000 px: 93.2 px at zoom 16, 186.4 px at 17
+    expect(shortLineArrow([[7, 47], [7.001, 47]], 64)?.until).toBe(17)
   })
   it('has nothing to say about a line without length', () => expect(shortLineArrow([[7, 47], [7, 47]], 64)).toBeNull())
 })

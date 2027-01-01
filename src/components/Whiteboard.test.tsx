@@ -317,6 +317,14 @@ describe('a tap on a Leitung of the plan', () => {
     expect(container.querySelector('.wb-follow')).toBeNull()
   })
 
+  it('a second tap on the lit line opens its editor', () => {
+    const { container } = renderPlan([hose])
+    tapOn(hitShape(container))
+    tapOn(hitShape(container))
+    expect(container.querySelector('.wb-follow')).toBeNull()
+    expect(editor().length).toBeGreaterThan(0)
+  })
+
   it('a Leitung that went takes its light with it: back again, it is plain', () => {
     const { container, remoteWrite } = renderPlan([hose])
     tapOn(hitShape(container))

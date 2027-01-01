@@ -38,8 +38,8 @@ export function followFacts(l: Line, trupps: Trupp[], floor = l.floorTag): { tit
 
 /** The Karte's ONE arrow of a line too short on screen for arrows every `gapPx`: in its middle, `deg`
  *  clockwise from north. `until` is the zoom from which the row of arrows takes over – a whole one,
- *  because MapLibre lays a row out per whole zoom level – and a quarter longer than the gap, so a
- *  line cut by a tile's edge still has room for one. */
+ *  because MapLibre lays a row out per whole zoom level – and twice the gap, so a line that a
+ *  tile's corner cuts in three still has a piece with room for one. */
 export function shortLineArrow(coords: LngLat[], gapPx: number): { at: LngLat; deg: number; until: number } | null {
   const px = coords.map((c) => worldPx(c, 23)) // = MapLibre zoom 22: every segment is long enough to have a bearing
   const length = px.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - px[i - 1][0], p[1] - px[i - 1][1]) : 0), 0)
@@ -47,6 +47,6 @@ export function shortLineArrow(coords: LngLat[], gapPx: number): { at: LngLat; d
   if (!mid) return null
   return {
     at: lerpPoint(coords[mid.seg], coords[mid.seg + 1], mid.t), deg: mid.deg + 90,
-    until: Math.min(24, Math.max(0, 22 + Math.ceil(Math.log2((gapPx * 1.25) / length)))),
+    until: Math.min(24, Math.max(0, 22 + Math.ceil(Math.log2((gapPx * 2) / length)))),
   }
 }

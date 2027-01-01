@@ -244,6 +244,10 @@ it('a tap on a Leitung lights it without selecting it; «Bearbeiten» selects it
   act(() => map().onSelectDrawing('hose'))
   act(() => map().onEditDrawing('hose'))
   expect(state()).toEqual([null, 'hose'])
+  act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
+  act(() => map().onSelectDrawing('hose'))
+  act(() => map().onSelectDrawing('hose')) // the second tap is «Bearbeiten»
+  expect(state()).toEqual([null, 'hose'])
 })
 
 it('a lit Leitung another device removed comes back plain', async () => {
