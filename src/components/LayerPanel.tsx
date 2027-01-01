@@ -131,7 +131,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
   const standardWhy = (l: LayerDef) => category && l.autoActivate?.includes(category)
     ? fillTemplate(L.standardFor, { kategorie: appConfig.copy.intake.kategorienLabels[category] ?? category })
     : null
-  const stateWord = (id: string) => { const state = states?.get(id); return state && <span className={`lstate ${state}`}>{L.rowState[state]}</span> }
+  const stateWord = (id: string) => { const state = states?.get(id); return state && <span className="lstate" data-state={state}>{L.rowState[state]}</span> }
   const spoken = (id: string) => { const state = states?.get(id); return state ? ` – ${L.rowState[state]}` : '' }
   const online = useNetworkLink()
   const bases = layers.filter((l) => l.base)
