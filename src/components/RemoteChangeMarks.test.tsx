@@ -13,7 +13,7 @@ const map = {
 }
 vi.mock('react-map-gl/maplibre', () => ({
   useMap: () => ({ current: { getMap: () => map } }), Layer: () => null,
-  Source: ({ children }: { children: ReactNode }) => <>{children}</>, Marker: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Source: ({ children }: { children: ReactNode }) => <>{children}</>, Marker: ({ children, anchor }: { children: ReactNode; anchor?: string }) => <div data-anchor={anchor}>{children}</div>,
 }))
 let now: RemoteChanges = { held: false, items: [] }
 vi.mock('../lib/remoteChanges', async (real) => ({ ...(await real<typeof import('../lib/remoteChanges')>()), useRemoteChanges: () => now }))
@@ -30,6 +30,16 @@ it('names a moved symbol and its device, and points to a new one outside the pic
   show([{ ...added, key: 'm', id: 'm', name: 'TLF 1', from: [10, 10], to: [50, 50] }, { ...added, to: [900, 50] }])
   expect(screen.getByText('TLF 1 verschoben').nextSibling?.textContent).toBe('Telefon EL')
   expect(screen.getByText('Neu: Drehleiter').nextSibling?.textContent).toBe('Telefon EL · ausserhalb der Karte')
+})
+
+it('a vehicle that took its docked Trupp along: one word, on the side without the Trupp’s name', () => {
+  const entities = [{ id: 'v', kind: 'vehicle', coord: [30, 50] }, { id: 't', kind: 'team', coord: [32, 50], dockedTo: 'v' }] as unknown as Entity[]
+  now = { held: false, items: [
+    { ...added, key: 'v', id: 'v', name: 'TLF 1', from: [10, 50], to: [30, 50] }, { ...added, key: 't', id: 't', name: 'Trupp 1', from: [12, 50], to: [32, 50] },
+  ] }
+  render(<RemoteChangeMarks entities={entities} layers={[]} isVisible={() => true} />)
+  expect(screen.queryByText('Trupp 1 verschoben')).toBeNull()
+  expect(screen.getByText('TLF 1 verschoben').closest('[data-anchor]')!.getAttribute('data-anchor')).toBe('right')
 })
 
 it('goes when a hand here moved the symbol on', () => {

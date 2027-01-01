@@ -18,8 +18,9 @@ const EVENT = 'kp:device-name'
 
 /** This device's name, trimmed – undefined while none is set. */
 export function deviceName(): string | undefined {
-  const n = loadPrefs().deviceName?.trim()
-  return n ? n.slice(0, DEVICE_NAME_MAX) : undefined
+  const n: unknown = loadPrefs().deviceName
+  // the cookie is read unchecked, and a save carries this name: a label never stops a save
+  return typeof n === 'string' ? n.trim().slice(0, DEVICE_NAME_MAX) || undefined : undefined
 }
 
 /** Set (or with '' clear) this device's name; also answers the first-login ask. */

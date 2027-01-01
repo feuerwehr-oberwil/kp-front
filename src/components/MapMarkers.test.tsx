@@ -475,6 +475,10 @@ describe('a held marker in the hand', () => {
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 0, clientY: 0 })
     // both lie under the finger as they are drawn: the fan asks which one, nothing is guessed
     expect(onSelect).not.toHaveBeenCalled()
+    expect(container.querySelectorAll('.marker.fanned')).toHaveLength(2)
+    // …around the finger, while the Marker itself stands at its own place from now on
+    expect(fakes[0].at).toEqual([300, 0])
+    expect(container.querySelector<HTMLElement>('.marker.fanned')!.style.getPropertyValue('--fan-dx')).toBe('-295px')
   })
 
   it('a second finger ends the drag with its last sample', () => {

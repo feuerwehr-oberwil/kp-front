@@ -115,6 +115,25 @@ describe('what another device moved', () => {
     expect(k.result.current.shown.items).toMatchObject([{ id: 's' }])
   })
 
+  it('a symbol deleted and brought back while somebody writes is not told as new', () => {
+    const k = karte(['s'], 'hold')
+    act(() => noteRemoteChanges([at('s', A)], [], undefined))
+    act(() => noteRemoteChanges([], [at('s', A)], undefined))
+    k.set('show')
+    expect(k.result.current.shown.items).toEqual([])
+  })
+
+  it.each(['show', 'hold'] as const)('a symbol that was moved on here stands where the hand put it (%s)', (mode) => {
+    const k = karte(['s'], mode)
+    k.rerender({ mode, entities: [at('s', B).entity as Entity] })
+    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined))
+    expect(k.place('s')).toEqual(A)
+    k.rerender({ mode, entities: [at('s', C).entity as Entity] }) // a group or a Form, written as it goes
+    expect(k.place('s')).toEqual(C)
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(k.place('s')).toEqual(C)
+  })
+
   it('a hand that takes the symbol ends the glide', () => {
     const k = karte(['s'])
     act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined))

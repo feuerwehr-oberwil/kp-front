@@ -627,7 +627,18 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
         if (namedDoubleTap(near, cx, cy)) return
         // more than one candidate under the finger → fan them out instead of
         // guessing. One candidate → select it straight away, exactly as before.
-        if (pile.length > 1) { openFan(fanOffsets(pile)); return }
+        if (pile.length > 1) {
+          // it opens around what the finger saw, and each spoke leads to where its symbol really
+          // stands – so none of them is under way any more
+          const offsets = fanOffsets(pile)
+          for (const { id, x, y } of pile) {
+            const own = project(entities.find((m) => m.id === id)?.coord ?? [0, 0])
+            if (own) offsets[id] = { dx: offsets[id].dx + Math.round(x - own.x), dy: offsets[id].dy + Math.round(y - own.y) }
+            dropRemoteChange(id)
+          }
+          openFan(offsets)
+          return
+        }
         selectEntity(near)
       },
       onHoldStart: () => {

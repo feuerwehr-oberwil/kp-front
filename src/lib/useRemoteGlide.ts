@@ -3,7 +3,7 @@ import { useMap } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
 import type { Entity, LngLat } from '../types'
 import { glide } from './reducedMotion'
-import { GLIDE_MS, useRemoteChanges } from './remoteChanges'
+import { GLIDE_MS, samePlace, useRemoteChanges } from './remoteChanges'
 import type { useHeldMarker } from './useHeldMarker'
 
 /** Is `at` in the picture `map` shows? */
@@ -12,6 +12,10 @@ export function inPicture(map: Pick<MlMap, 'project' | 'getContainer'>, at: LngL
   const { clientWidth, clientHeight } = map.getContainer()
   return x >= 0 && y >= 0 && x <= clientWidth && y <= clientHeight
 }
+
+/** Is `id` a Trupp, or a symbol a Trupp is docked to? */
+export const holdsTrupp = (entities: readonly Entity[], id: string) =>
+  entities.some((e) => e.kind === 'team' && (e.id === id || e.dockedTo === id))
 
 /**
  * Draws the symbols another device moved: each Marker stands at its old place while somebody writes,
@@ -32,11 +36,12 @@ export function useRemoteGlide(markers: Pick<ReturnType<typeof useHeldMarker>, '
   // before the paint that shows the new coordinate, or the symbol flashes there first
   useLayoutEffect(() => {
     const now = new Set(items.map((i) => i.key))
-    const holdsTrupp = (id: string) => entities.some((e) => e.kind === 'team' && (e.id === id || e.dockedTo === id))
+    // …or it was moved on here meanwhile (a group, a Form by its handles): that hand decides
+    const atOnce = (id: string, to: LngLat) => holdsTrupp(entities, id) || entities.some((e) => e.id === id && e.coord && !samePlace(e.coord, to))
     for (const [key, { end }] of ends.current) if (!now.has(key)) { end(); ends.current.delete(key) }
     for (const { key, id, from, to } of items) {
       const known = ends.current.get(key)
-      if (holdsTrupp(id)) { known?.end(); ends.current.set(key, { travels: true, end: () => {} }); continue }
+      if (atOnce(id, to)) { known?.end(); ends.current.set(key, { travels: true, end: () => {} }); continue }
       if (!from || known?.travels || (known && held)) continue
       if (!known) markers.seat(id, from)
       if (held) { ends.current.set(key, { travels: false, end: () => arrive(id, to) }); continue }

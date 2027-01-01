@@ -9,11 +9,12 @@ import { effectiveLayer } from '../lib/mapView'
 import { samePlace, useRemoteChanges, type RemoteChange } from '../lib/remoteChanges'
 import { themeToken } from '../lib/themeToken'
 import { useNetworkLink } from '../lib/useOnline'
-import { inPicture } from '../lib/useRemoteGlide'
+import { holdsTrupp, inPicture } from '../lib/useRemoteGlide'
 import { cx } from '../lib/cx'
 import s from './RemoteChangeMarks.module.css'
 
-/** the room a name beside its symbol needs before it changes to the left side */
+/** the room a name beside its symbol needs before it changes to the left side. Beside a Trupp it is
+ *  always on the left: the Trupp's own name stands on the right. */
 const TAG_ROOM_PX = 280
 
 interface Props { entities: readonly Entity[]; layers: readonly LayerDef[]; isVisible: (id: LayerId) => boolean }
@@ -42,7 +43,10 @@ function Marks({ entities, layers, isVisible, items }: Props & { items: readonly
   const there = useMemo(() => {
     const places = new Map(entities.filter((e) => isVisible(effectiveLayer(e))).map((e) => [e.id, e.coord]))
     // a symbol that stands elsewhere by now was moved on here: the word about its old target goes
-    return items.filter((i) => samePlace(places.get(i.id) ?? [NaN, NaN], i.to))
+    const moved = items.filter((i) => samePlace(places.get(i.id) ?? [NaN, NaN], i.to))
+    // a docked Trupp that came along with its symbol: one word for both
+    const host = new Map(entities.map((e) => [e.id, e.dockedTo]))
+    return moved.filter((i) => !moved.some((h) => h.id === host.get(i.id)))
   }, [entities, isVisible, items])
   if (!map) return null
   // a move from outside the picture to outside it, and a new symbol in it, need no word here
@@ -71,7 +75,7 @@ function Marks({ entities, layers, isVisible, items }: Props & { items: readonly
           <Marker longitude={i.from[0]} latitude={i.from[1]} style={{ pointerEvents: 'none' }}>
             <span className={cx(s.ring, photo && s.photo)} />
           </Marker>
-          {inPicture(map, i.to) && <NameTag change={i} title={title(i)} left={map.project(i.to).x > w - TAG_ROOM_PX} />}
+          {inPicture(map, i.to) && <NameTag change={i} title={title(i)} left={holdsTrupp(entities, i.id) || map.project(i.to).x > w - TAG_ROOM_PX} />}
         </Fragment>
       ))}
       <div className={s.edges} role="status">

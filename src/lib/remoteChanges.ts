@@ -128,8 +128,8 @@ function note(before: readonly TacticalObject[], after: readonly TacticalObject[
     // moved twice while it waits: one way, from where it still stands; new stays new
     standing.set(c.id, { ...c, from: first ? first.from : c.from, by: first && first.by !== by ? undefined : by, key: newId('rc') })
   }
-  // gone meanwhile, or moved back to where it stands: nothing to tell
-  set({ held: true, items: [...standing.values()].filter((i) => there.has(i.id) && !(i.from && samePlace(i.from, i.to))) })
+  // gone meanwhile, as it was before, or moved back to where it stands: nothing to tell
+  set({ held: true, items: [...standing.values()].filter((i) => there.has(i.id) && waiting.was.has(i.id) && !(i.from && samePlace(i.from, i.to))) })
 }
 
 /** A hand here took symbol `id`: what another device did with it is not said any more. */
