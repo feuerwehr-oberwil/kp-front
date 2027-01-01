@@ -526,7 +526,10 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
   background: var(--float-bg); backdrop-filter: var(--float-blur); box-shadow: var(--float-edge); color: var(--ink); font: var(--fw-bold) var(--fs-1)/1 var(--body); }
 @media (hover: hover) { .loadPill:hover { background-image: linear-gradient(var(--hover), var(--hover)); } }
 .loadPill:active { background-image: linear-gradient(var(--press), var(--press)); }
-.phone .loadPill { top: var(--under-bar); left: max(8px, env(safe-area-inset-left)); }
+.phone .loadPill { top: var(--under-bar); left: max(8px, env(safe-area-inset-left)); max-width: calc(100vw - 132px); }
+/* a station's long layer name ends before the weather chip */
+.loadPill span { min-width: 0; }
+.loadPill span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 /* …under a Meldung it steps down with the weather (15-mobile), under the alarm's card it goes */
 :global(:root:has(.ml)) .phone .loadPill { margin-top: calc(var(--under-alert) - var(--under-bar)); }
 :global(:root:has([data-alarm-nudge])) .loadPill { display: none; }

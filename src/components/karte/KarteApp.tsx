@@ -460,7 +460,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // ── what the map still waits for (./useKarteLoading) ──────────────────────────────────────
   const vehiclesAsked = online && !gpsAnswered
   const heldLayers = useHeldLayers(tool === 'layers', layers)
-  const startPill = useStartPill({ mapDrawn: mapWhole, objects: objectsOn && !cat, vehicles: vehiclesAsked && viewer.isVisible(appConfig.gps.layerId), layers })
+  const startPill = useStartPill({ mapDrawn: mapWhole, objects: objectsOn && !cat, underground: underOn && viewer.under?.state === 'loading', vehicles: vehiclesAsked && viewer.isVisible(appConfig.gps.layerId), layers })
   const viewsApi = useCompassViews(mapRef, objects, view, camera, C.compassHoldHint)
 
   // ── chrome ────────────────────────────────────────────────────────────────────────────────
@@ -847,7 +847,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} stale={liveWeather.stale} camera={camera} floating />}</div>
         )}
         {startPill && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && (
-          <button type="button" className={s.loadPill} ref={readsStrip} onClick={() => setToolState('layers')}><LoadingStatus>{startPill}</LoadingStatus></button>
+          <button type="button" className={s.loadPill} ref={readsStrip} aria-label={`${startPill} – ${appConfig.copy.panels.layers}`} onClick={() => setToolState('layers')}><LoadingStatus>{startPill}</LoadingStatus></button>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}
@@ -1032,7 +1032,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             // «Station» first (owner, review round 4: «it's the most relevant one in this case»)
             leadTwinGroups={[C.layerGroupStation]}
             weather={weather.row}
-            states={rowStates({ held: heldLayers, objects: cat?.data ? 'held' : cat ? 'missing' : 'loading', under: viewer.under?.state, vehicles: vehiclesAsked })}
+            states={rowStates({ held: heldLayers, objects: cat?.data ? 'ok' : cat ? 'none' : 'loading', under: viewer.under?.state, vehicles: vehiclesAsked })}
             onShowAll={() => ebenen.quickTap('all')}
             onHideAll={() => ebenen.quickTap('none')}
             onReset={() => ebenen.quickTap('standard')}

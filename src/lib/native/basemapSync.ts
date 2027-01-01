@@ -37,10 +37,12 @@ function maps(): { id: string; layer: string; template: string; type: string }[]
   ] : []
 }
 
-/** Per base layer whether its map was downloaded to this device; empty when the record cannot be read. */
+/** Per base layer whether its map was downloaded to this device; empty when the record cannot be read. A map the
+ *  station's server does not offer is left out. */
 export async function heldMaps(): Promise<Map<string, 'held' | 'missing'>> {
   const kept = await idbRead<Held>(HELD_KEY)
-  return new Map(kept.ok ? maps().map(({ id, layer }) => [layer, kept.value?.[id] ? 'held' : 'missing']) : [])
+  const offered = areaSnapshot().phase !== 'unavailable'
+  return new Map(kept.ok ? maps().flatMap(({ id, layer }): [string, 'held' | 'missing'][] => kept.value?.[id] ? [[layer, 'held']] : offered ? [[layer, 'missing']] : []) : [])
 }
 
 /** One downloaded map as its tiles (the format is in backend app/offline_map). */

@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { heldLayers } from './heldLayers'
 
 vi.mock('./basemapSync', () => ({ heldMaps: async () => new Map([['base-air', 'missing']]) }))
+vi.mock('../idb', async (real) => ({ ...await real<object>(), idbRead: async (key: string) => key.endsWith('objects') ? { ok: true, value: {} } : { ok: false } }))
 vi.mock('../karte/availability', () => ({ cacheProbeable: () => true }))
 vi.mock('../compactReference', () => ({ heldLayerFile: async (file: string) => {
   if (file.endsWith('broken')) throw new Error('store')
@@ -11,5 +12,5 @@ vi.mock('../compactReference', () => ({ heldLayerFile: async (file: string) => {
 it('tells the maps and the station files, and leaves out what it cannot tell', async () => {
   const geo = (id: string): [string, string] => [id, `/api/reference/geo:${id}`]
   expect([...await heldLayers([geo('hydranten'), geo('leitungen'), geo('broken'), ['hochwasser', null], ['fremd', 'https://example.org/x.json']])])
-    .toEqual([['base-air', 'missing'], ['hydranten', 'held'], ['leitungen', 'missing']])
+    .toEqual([['base-air', 'missing'], ['kp-front-station-objects', 'held'], ['hydranten', 'held'], ['leitungen', 'missing']])
 })

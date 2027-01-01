@@ -10,13 +10,19 @@ vi.mock('./native/heldLayers', () => ({ heldLayers: phone.asked }))
 
 const layer = (visible: boolean): LayerDef => ({ id: 'hydranten', group: 'Wasser', label: 'Hydranten', icon: 'drop', visible, geojson: '/api/reference/geo:hydranten' })
 
-it('reads the store when it opens, not again for a toggle', async () => {
-  const { result, rerender } = renderHook(({ open, on }) => useHeldLayers(open, [layer(on)]), { initialProps: { open: false, on: true } })
+it('reads the store when it opens, not again for a toggle, and sees a download that ends meanwhile', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  phone.asked.mockResolvedValueOnce(new Map([['hydranten', 'missing']]))
+  const { result, rerender, unmount } = renderHook(({ open, on }) => useHeldLayers(open, [layer(on)]), { initialProps: { open: false, on: true } })
   expect(phone.asked).not.toHaveBeenCalled()
   rerender({ open: true, on: true })
-  await waitFor(() => expect(result.current.get('hydranten')).toBe('held'))
+  await waitFor(() => expect(result.current.get('hydranten')).toBe('missing'))
   rerender({ open: true, on: false })
   expect(phone.asked).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(3_000)
+  await waitFor(() => expect(result.current.get('hydranten')).toBe('held'))
+  unmount()
+  vi.useRealTimers()
 })
 
 it('asks nothing in a browser', () => {

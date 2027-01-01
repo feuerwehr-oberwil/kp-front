@@ -115,8 +115,10 @@ it('nothing is loaded into a nearly full device, and a station abroad has no suc
   expect(areaSnapshot().phase).toBe('unavailable')
 })
 
-it('tells per base layer whether its map was downloaded', async () => {
+it('tells per base layer whether its map was downloaded, and leaves out one the server does not offer', async () => {
+  const words = async () => [...(await heldMaps()).values()]
+  expect(await words()).toEqual(['missing', 'missing'])
   files['map:photo'] = undefined
   await sync()
-  expect([...(await heldMaps()).values()]).toEqual(['held', 'missing'])
+  expect(await words()).toEqual(['held'])
 })
