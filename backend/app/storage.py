@@ -369,14 +369,17 @@ def disk_space() -> tuple[int, int] | None:
     that does not exist yet answers for its nearest existing parent. Blocking, but only one call to the
     filesystem."""
     probe = _ROOT
-    while not os.path.exists(probe) and os.path.dirname(probe) != probe:
-        probe = os.path.dirname(probe)
-    try:
-        usage = shutil.disk_usage(probe)
-    except OSError:
-        log.warning("disk_usage failed for %s", probe, exc_info=True)
-        return None
-    return usage.total, usage.free
+    while True:
+        try:
+            usage = shutil.disk_usage(probe)
+            return usage.total, usage.free
+        except FileNotFoundError:
+            if (parent := os.path.dirname(probe)) == probe:
+                return None
+            probe = parent
+        except OSError:  # never answer for the parent here: it can be another disk
+            log.warning("disk_usage failed for %s", probe, exc_info=True)
+            return None
 
 
 def probe_writable() -> None:

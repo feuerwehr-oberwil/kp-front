@@ -86,7 +86,7 @@ so this file – not the log – is the record of what shipped up to that point.
   says what to do now: call by radio, what to do without an answer, or that the Kontakt is saved and who is next.
   «Kontakt» and «Notfall» stay in view on small phones, and the page says how long it was not open.
 - **The app says when its storage runs full.** Under 10 % free it stands in the Verwaltung under what is open, and the
-  external monitor sends one message; a second one says when there is room again.
+  external monitor reports it, as it does for every other open point.
 
 ### Fixed
 
