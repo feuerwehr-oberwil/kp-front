@@ -382,7 +382,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     if (ring) { selectBuilding(c, ring); return }
     if (sel) { giveCameraBack(); deselect() }
   }
-  const { pressed, watchPress, swallowClick, singleTap } = useMapPress({ mapRef, takesTaps, buildingAt, dropPin, openTap })
+  const { pressed, watchPress, swallowClick, singleTap } = useMapPress({ mapRef, takesTaps, buildingAt, dropPin, undoPin: () => { giveCameraBack(); deselect() }, openTap })
   const onMapClick = (c: LngLat) => {
     if (swallowClick()) return
     if (tool === 'measure') { measure.setPath((pts) => [...pts, c]); return }

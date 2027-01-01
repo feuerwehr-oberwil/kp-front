@@ -124,7 +124,11 @@ export type MapTap = { at: LngLat } | { objectId: string }
  * both — the map must stay a map.
  *
  * `swallowClick()` is the first question of the map's click handler and of a dot's or tag's: the
- * release after a hold that dropped a pin still clicks, and that click would replace the pin.
+ * release after a hold that dropped a pin may still click, on both of them, and that would replace
+ * the pin. True until the next press.
+ *
+ * ⚠️ The finger's own times decide (`undoPin`): on a busy device the release of a short press, or the
+ * start of a pan, waits behind the timer that dropped the pin. It is taken back then.
  *
  * `singleTap(tap)` hands a tap to `openTap` only when no second press follows (lib/useSingleTap):
  * a double tap and tap-and-drag are the map's zoom and may not open, switch or close anything. Such
@@ -135,9 +139,10 @@ export function useMapPress(p: {
   takesTaps: boolean
   buildingAt: (c: LngLat) => Hover | null
   dropPin: (c: LngLat) => void
+  undoPin: () => void
   openTap: (tap: MapTap) => void
 }) {
-  const { mapRef, takesTaps, buildingAt, dropPin, openTap } = p
+  const { mapRef, takesTaps, buildingAt, dropPin, undoPin, openTap } = p
   const [pressed, setPressed] = useState<Hover | null>(null)
   /** set while the hold has already answered this press */
   const heldClick = useRef(false)
@@ -166,7 +171,8 @@ export function useMapPress(p: {
   const onRightClick = (c: LngLat) => { if (!takesTaps) dropPin(c) }
   const pressDown = useRef(onPressDown)
   const rightClick = useRef(onRightClick)
-  useEffect(() => { pressDown.current = onPressDown; rightClick.current = onRightClick })
+  const undo = useRef(undoPin)
+  useEffect(() => { pressDown.current = onPressDown; rightClick.current = onRightClick; undo.current = undoPin })
   const watchingPress = useRef(false)
   const watchPress = useCallback(() => {
     const map = mapRef.current?.getMap?.()
@@ -177,6 +183,12 @@ export function useMapPress(p: {
     let live: { x: number; y: number; at: number; timer: number; held: boolean; ours: boolean } | null = null
     const unlight = () => setPressed((v) => (v ? null : v))
     let mouse = false
+    /** the pin of this press came too early: it was no hold (`e`: what was queued behind the timer) */
+    const takeBack = (e: PointerEvent) => {
+      if (!live?.held || !heldClick.current || e.timeStamp - live.at >= LONG_PRESS_MS) return
+      heldClick.current = false
+      undo.current()
+    }
     const end = () => {
       if (live) { clearTimeout(live.timer); live = null }
       unlight()
@@ -194,12 +206,10 @@ export function useMapPress(p: {
     // past the tolerance the finger is panning, not pressing: the pin disarms and the lit
     // outline goes out, or the map would answer a drag with a selection
     box.addEventListener('pointermove', (e) => {
-      if (live && Math.hypot(e.clientX - live.x, e.clientY - live.y) > LONG_PRESS_MOVE_TOL_PX) end()
+      if (live && Math.hypot(e.clientX - live.x, e.clientY - live.y) > LONG_PRESS_MOVE_TOL_PX) { takeBack(e); end() }
     })
     box.addEventListener('pointerup', (e) => {
-      // ⚠️ the finger's own times decide: on a busy device the release of a short press waits behind
-      // the timer. Its click then goes through and opens what was tapped, in place of the pin
-      if (live?.held && e.timeStamp - live.at < LONG_PRESS_MS) heldClick.current = false
+      takeBack(e)
       if (!live || live.held) { end(); return }
       clearTimeout(live.timer)
       live = null
@@ -218,10 +228,6 @@ export function useMapPress(p: {
       rightClick.current([e.lngLat.lng, e.lngLat.lat])
     })
   }, [mapRef])
-  const swallowClick = () => {
-    if (!heldClick.current) return false
-    heldClick.current = false
-    return true
-  }
+  const swallowClick = () => heldClick.current
   return { pressed, watchPress, swallowClick, singleTap }
 }

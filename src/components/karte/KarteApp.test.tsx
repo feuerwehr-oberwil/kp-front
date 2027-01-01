@@ -481,6 +481,8 @@ describe('KarteApp', () => {
     const twin = box.appendChild(mark.cloneNode()) // React keeps the real one; the listeners sit on `box`
     await runOutHold(() => { twin.dispatchEvent(touchEvent('pointerdown', 40, 40)) })
     act(() => { twin.dispatchEvent(touchEvent('pointerup', 40, 40, 'touch', LONG_PRESS_MS)) })
+    // the click reaches the map's handler first, then the tag's
+    act(() => lastMap().onMapClick([7.5701, 47.5237]))
     fireEvent.click(mark, { detail: 1 })
     expect(pinAt(7.5701)).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
@@ -509,8 +511,14 @@ describe('KarteApp', () => {
     // …and on free map it takes the pin away again
     under = { lng: 7.5709, lat: 47.5201 }
     await hold(canvas, 40, 40)
-    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)); lastMap().onMapClick([7.5709, 47.5201]) })
+    expect(pinAt(7.5709)).toBeTruthy()
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)) })
     expect(pinAt(7.5709)).toBeNull()
+    // the same for a pan that started before the hold was over
+    await hold(canvas, 40, 40)
+    act(() => { canvas.dispatchEvent(touchEvent('pointermove', 90, 90)) })
+    expect(pinAt(7.5709)).toBeNull()
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 90, 90)) })
 
     // two fingers at rest are a pinch that paused, not a hold
     await runOutHold(() => {
@@ -524,9 +532,10 @@ describe('KarteApp', () => {
     act(() => { canvas.dispatchEvent(touchEvent('pointerdown', 40, 40, 'mouse')) })
     expect(lit()).toBe(false)
     // …its right click sets the point (maplibre keeps `contextmenu` silent after a right-drag)
-    under = { lng: 7.5712, lat: 47.5232 }
+    under = { lng: 7.5713, lat: 47.5232 }
+    expect(pinAt(7.5713)).toBeNull()
     act(() => onMap.contextmenu({ lngLat: under, preventDefault: () => {} }))
-    expect(pinAt(7.5712)).toBeTruthy()
+    expect(pinAt(7.5713)).toBeTruthy()
     box.remove()
   })
 
@@ -1523,10 +1532,12 @@ describe('KarteApp', () => {
       getBounds: () => ({ getWest: () => 7.5, getSouth: () => 47.5, getEast: () => 7.6, getNorth: () => 47.6 }),
       easeTo, jumpTo: () => {}, fitBounds, getMap: () => ({ on: () => {} }),
     }
+    const HERE = { coords: { longitude: 7.571, latitude: 47.524 } } as GeolocationPosition
     let granted = true
+    let late: PositionCallback[] | null = null // set: the fixes wait
     vi.stubGlobal('navigator', { ...navigator, geolocation: {
-      getCurrentPosition: (ok: PositionCallback, err: PositionErrorCallback) => (granted
-        ? ok({ coords: { longitude: 7.571, latitude: 47.524 } } as GeolocationPosition)
+      getCurrentPosition: (ok: PositionCallback, err: PositionErrorCallback) => (late ? late.push(ok) : granted
+        ? ok(HERE)
         : err({ code: 1 } as GeolocationPositionError)),
     } })
     mount()
@@ -1551,6 +1562,14 @@ describe('KarteApp', () => {
       tap()
       expect(fitBounds).toHaveBeenCalledTimes(1)
       expect(easeTo).toHaveBeenCalledTimes(4)
+      // two taps before the fix came: only the newest answer moves the map, and none after a fit
+      look([7.56, 47.52])
+      const asked: PositionCallback[] = late = []
+      tap()
+      tap()
+      act(() => asked.forEach((ok) => ok(HERE)))
+      expect(easeTo).toHaveBeenCalledTimes(5)
+      late = null
       // a blocked position still gives the whole area
       look([7.56, 47.52])
       granted = false

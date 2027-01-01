@@ -112,7 +112,10 @@ export interface KarteViews {
   onResetNorth: () => void
 }
 export function useKarteViews(mapRef: RefObject<MapRef | null>, objects: readonly StationObject[], view: MapCamera, camera: LiveValue<MapCamera>): KarteViews {
+  /** the newest wish: a fix that comes after another tap or a fit moves nothing */
+  const wish = useRef(0)
   const fitAll = () => {
+    wish.current++
     const pts = objects.map(coordOf).filter((c): c is LngLat => !!c)
     if (pts.length < 2) { mapRef.current?.easeTo({ center: deploymentDefaultCenter() ?? view.center, zoom: 15, duration: CAMERA_MS }); return }
     const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1])
@@ -130,7 +133,9 @@ export function useKarteViews(mapRef: RefObject<MapRef | null>, objects: readonl
         fitAll()
         return
       }
+      const mine = ++wish.current
       const failed = (err: GeolocationPositionError | null) => {
+        if (mine !== wish.current) return
         // never nothing: blocked names where to allow it (lib/permissionPath)
         toast(locateFailedText(err), { icon: 'locate', tone: 'fail' })
         // a device that never says where it is still gets the whole area; a slow fix may come yet
@@ -138,6 +143,7 @@ export function useKarteViews(mapRef: RefObject<MapRef | null>, objects: readonl
       }
       if (!navigator.geolocation) { failed(null); return }
       navigator.geolocation.getCurrentPosition((p) => {
+        if (mine !== wish.current) return
         const at: LngLat = [p.coords.longitude, p.coords.latitude]
         ownPosition.set(at)
         shownAt.current = performance.now()
