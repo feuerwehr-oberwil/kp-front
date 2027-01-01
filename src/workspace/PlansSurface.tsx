@@ -7,7 +7,8 @@
 // (lib/tafelPhoto) get their board half here – the Tafel's sheet, its writer, the sheet switch –
 // beside the Verlauf half the workspace hands in (`tafelPhotos`).
 
-import { type ReactNode, type Dispatch, type SetStateAction, Suspense } from 'react'
+import { type ReactNode, type Dispatch, type RefObject, type SetStateAction, Suspense, useCallback, useState } from 'react'
+import type { MapRef } from 'react-map-gl/maplibre'
 import type { JSX } from 'react/jsx-runtime'
 import { LoadingStatus } from '../components/ShellLoader'
 import type { TafelPagesProps, TafelPhotoPort } from '../components/Whiteboard'
@@ -33,6 +34,7 @@ import type { useTruppActions } from '../lib/useTruppActions'
 import type { PlanScales } from '../lib/workspace'
 import type { PlanScale } from '../lib/planScale'
 import type { PlanDocument, BoardDoc, BuildingDoc, TimelineEvent, Entity, Trupp, CaptionMode } from '../types'
+import type { MapSpot } from '../lib/useHouseStage'
 import { Whiteboard } from './lazySurfaces'
 import type { useGebaeudeActions } from './useGebaeudeActions'
 import type { WorkspaceMode } from './types'
@@ -47,6 +49,8 @@ import { useBesideMap } from '../lib/pageWidth'
 
 export interface PlansSurfaceProps {
   mode: WorkspaceMode
+  /** the Karte, which stays behind the plan: the house rises from where it stands there */
+  mapRef: RefObject<MapRef | null>
   /** the Karte's held vehicle facts (Fahrer, Herkunft) – the Plan's live-vehicle sheet reads them */
   vehicleOverrides: VehicleOverrides
   sym: ReturnType<typeof useSymbols>
@@ -126,7 +130,7 @@ export interface PlansSurfaceProps {
 }
 
 export function PlansSurface({
-  mode, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
+  mode, mapRef, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
   setPickerOpen, symbolScale, symbolCaptions, readingsChip, personsChip, georefFits, mapActions,
   replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
@@ -134,6 +138,15 @@ export function PlansSurface({
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
 }: PlansSurfaceProps) {
+  // which surface this one was opened from
+  const [shown, setShown] = useState<{ mode: WorkspaceMode; from: WorkspaceMode | null }>({ mode, from: null })
+  if (shown.mode !== mode) setShown({ mode, from: shown.mode })
+  const mapSpot = useCallback<MapSpot>((at) => {
+    const map = mapRef.current?.getMap()
+    if (!map) return null
+    const box = map.getContainer().getBoundingClientRect(), p = map.project(at)
+    return [box.left + p.x, box.top + p.y]
+  }, [mapRef])
   // beside the Karte the Verlauf stands on the Karte's side
   const besideKarte = useBesideMap()
   const { activeObjectName, activeObjectAddress, activeObjectNearby } = objectPlans
@@ -163,6 +176,7 @@ export function PlansSurface({
           railLabels={railLabels}
           verlaufBeside={journalOpen && !besideKarte}
           planHead
+          mapSpot={shown.from === 'map' ? mapSpot : undefined}
           plans={planDocs}
           // on desktop the Verlauf drawer docks beside the plan's tool rail (same as the
           // map), so the rail + its zoom/fit footer stay live. Only a phone still parks

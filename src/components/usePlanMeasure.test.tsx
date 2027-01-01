@@ -236,7 +236,7 @@ describe('measureSheetKey', () => {
   const gebaeude: PlanDocument = { id: 'gebaeude', code: 'Gebäude', title: 'Gebäude', subtitle: '', imageUrl: '', orientation: 'portrait', icon: 'floors', floorStack: true }
   const building: BuildingDoc = { ring: [[0, 0], [1, 0], [1, 1], [0, 1]], ringAspect: 1, floors: [0, 1] }
   const pack = (url: string): FloorPackView => ({
-    floors: [], aspect: 1.4, fit: null, frame: [0, 0, 1, 1],
+    floors: [], aspect: 1.4, fit: null, joined: true, frame: [0, 0, 1, 1],
     tiles: { 0: [{ url, clip: [0, 0, 1, 1], shift: [0, 0], part: 0, name: null }] },
   })
   it('tells two floor-plan underlays apart under one Gebäude doc and storeys', () => {

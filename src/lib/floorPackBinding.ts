@@ -48,6 +48,9 @@ export interface FloorPackView {
   fit: GeorefFit | null
   /** the fitted page's width / height (every page of the pack shares it by convention) */
   aspect: number | null
+  /** every drawing is tied to the reference by joins, or is a whole page of the shared frame – none
+   *  stands where it does only because nothing said better (`joinShifts` · the corner fallback) */
+  joined: boolean
 }
 
 const WHOLE: [number, number, number, number] = [0, 0, 1, 1]
@@ -63,7 +66,8 @@ export function floorPackOf(bindings: IncidentPlanBinding[], objectId: string | 
   const url = referenceUrl(b.datasetId, b.planVersion)
   const pairs = effectiveBindingGeoref(b).pairs
   const ref = packReference(b.floors, b.page)
-  const shifts = joinShifts(b.floors, ref)
+  const guessed = new Set<string>()
+  const shifts = joinShifts(b.floors, ref, guessed)
   const tiles: Record<number, FloorPackTile[]> = {}
   for (const f of [...b.floors].sort((a, c) => (a.part ?? 0) - (c.part ?? 0))) {
     (tiles[f.index] ??= []).push({
@@ -75,6 +79,7 @@ export function floorPackOf(bindings: IncidentPlanBinding[], objectId: string | 
     floors: b.floors, tiles, frame: ref.clip ?? WHOLE,
     fit: pairs.length >= 2 && b.aspect ? fitSimilarity(pairs, b.aspect) : null,
     aspect: b.aspect ?? null,
+    joined: guessed.size === 0,
   }
 }
 
@@ -91,8 +96,9 @@ function packReference(floors: PlanFloor[], fitPage: number): PlanFloor {
  *  One point supplies translation only: pages must share normalized scale and orientation.
  *
  *  Keyed by DRAWING (`floorKey`, storey + part): two wings of one storey are two drawings with
- *  two joins, and a shift per storey could only ever place one of them. */
-export function joinShifts(floors: PlanFloor[], ref: PlanFloor): Map<string, [number, number]> {
+ *  two joins, and a shift per storey could only ever place one of them. `guessed` collects the
+ *  drawings that got the corner fallback. */
+export function joinShifts(floors: PlanFloor[], ref: PlanFloor, guessed?: Set<string>): Map<string, [number, number]> {
   const out = new Map<string, [number, number]>()
   const rc = ref.clip ?? WHOLE
   const resolve = (seed: PlanFloor, shift: [number, number]) => {
@@ -118,6 +124,7 @@ export function joinShifts(floors: PlanFloor[], ref: PlanFloor): Map<string, [nu
   for (const f of [...floors.filter(f => !f.clip), ...floors.filter(f => f.clip)]) {
     if (out.has(floorKey(f))) continue
     const fc = f.clip ?? WHOLE
+    if (f.clip) guessed?.add(floorKey(f))
     resolve(f, f.clip ? [rc[0] - fc[0], rc[1] - fc[1]] : [0, 0])
   }
   return out
