@@ -248,6 +248,23 @@ async def test_another_card_decides_nothing_and_an_old_state_changes_no_number(s
     assert seen and (seen["status"], seen["number"]) == ("linked", 7)
 
 
+async def test_a_refused_card_and_an_answer_of_another_one_carry_no_decision(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await rueck.tick()
+    await _say(signed_in, _from_rueck(inc, 1, turn=4))
+    other = {"incident": str(uuid.uuid4())}
+    refused = await _say(signed_in, _from_rueck(inc, 3, turn=5, released=True) | other)
+    assert live_link.Answer.model_validate(refused) == live_link.Answer(status="apart")
+    # The same in an answer: its card is asked about afresh, and nobody released this one.
+    rueck.answer = {"status": "apart", "turn": 9, "released": True} | other
+    await rueck.tick(60)
+    rueck.answer = {"status": "linked", "incident": CARD, "number": 14}
+    await rueck.tick(120)
+    await rueck.tick(121)
+    seen = await _seen(signed_in)
+    assert seen and seen["status"] == "linked"
+
+
 async def test_kp_rueck_connects_it_and_only_the_newest_state_counts(signed_in, db_session, rueck):
     inc = await _open(signed_in, db_session)
     assert await _seen(signed_in) is None
@@ -329,8 +346,9 @@ async def test_a_message_from_before_a_release_changes_nothing_after_the_reconne
         r = await signed_in.post(f"/api/incidents/{inc}/kp-rueck-link", json={"released": released})
         assert r.status_code == 204, r.text
     other = str(uuid.uuid4())
-    late = await _say(signed_in, _from_rueck(inc, 9, incident=other, state={"number": 99}))
-    assert (late["status"], late["turn"], late["released"]) == ("apart", 2, False)
+    for card, turn in ((CARD, 2), (other, 0)):  # only the connected card hears what was decided
+        late = await _say(signed_in, _from_rueck(inc, 9, incident=card, state={"number": 99}))
+        assert (late["status"], late["turn"], late["released"]) == ("apart", turn, False)
     (link,) = (await db_session.scalars(select(KpRueckLink))).all()
     assert (str(link.card_id), link.card_number, link.in_version) == (CARD, 7, 0)
     # Another card than the connected one is refused, in both directions.

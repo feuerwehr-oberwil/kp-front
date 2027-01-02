@@ -42,6 +42,13 @@ def test_the_later_decision_about_the_connection_wins_and_a_tie_keeps_them_apart
     assert live_link.later(released, deleted) == live_link.later(deleted, released) == Decision(1, True, True)
 
 
+def test_a_message_about_another_einsatz_decides_nothing():
+    ours, theirs, here, other = Decision(1), Decision(5, released=True), uuid4(), uuid4()
+    assert live_link.heard(ours, theirs, known=here, named=other) is None
+    for known, named in ((here, here), (None, other), (here, None)):
+        assert live_link.heard(ours, theirs, known=known, named=named) == theirs
+
+
 def test_the_links_secret_is_its_own():
     key, alarm = "k" * 32, "a" * 32
     assert live_link.key_problem(key, alarm) is None

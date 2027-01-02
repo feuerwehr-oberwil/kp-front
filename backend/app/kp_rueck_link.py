@@ -340,23 +340,25 @@ async def _settle(db: AsyncSession, sent: Envelope, result: Answer | httpx.HTTPE
             logger.warning("KP Rück does not answer on the live link: %s", reason)
         return
     link.attempts, link.next_attempt_at = 0, None
-    now_decided = live_link.later(_decision(link), result.decision)
-    if now_decided != _decision(link):
-        await _decide(db, link, now_decided)
+    if link.card_id != sent.peer:
+        return  # connected or apart since it was sent: the next tick says what holds
+    decided = live_link.heard(_decision(link), result.decision, known=link.card_id, named=result.incident)
+    if decided is not None and decided != _decision(link):
+        await _decide(db, link, decided)
         link.sent_turn = link.turn  # KP Rück knows its own decision
         return
     if link.turn != sent.turn:
         return  # decided again meanwhile: the next tick says so
     link.sent_turn, link.sent_at, link.status = link.turn, now, result.status
-    if now_decided.apart:
+    if _decision(link).apart:
         if inc is None:
             await db.delete(link)  # KP Rück has heard it
         return
     if result.status == "paused":
         link.sent_digest, link.next_attempt_at = None, now + live_link.HEARTBEAT
         return
-    if result.status != "linked" or (link.card_id is not None and result.incident != link.card_id):
-        # Not connected, the card is gone, or it is another one than the stored: asked afresh.
+    if decided is None or result.status != "linked":
+        # Another card than the stored, not connected, or the card is gone: asked afresh.
         _forget(link)
         link.card_id = link.card_number = link.sent_digest = None
         if result.status == "linked":
@@ -478,15 +480,17 @@ async def receive(db: AsyncSession, envelope: Envelope, *, now: datetime | None 
         )
         link = await db.get_one(KpRueckLink, inc.id, with_for_update=True, populate_existing=True)
     here = _presence(link, inc)
-    if envelope.turn < here.turn or link.card_id not in (None, envelope.incident):
-        return Answer(status="apart", **here._asdict())  # said before the last decision, or for another card
-    decided = live_link.later(here, envelope.decision)
+    decided = live_link.heard(here, envelope.decision, known=link.card_id, named=envelope.incident)
+    if decided is None:
+        return Answer(status="apart")  # another card is connected here
+    if envelope.turn < here.turn:  # said before the last decision
+        return Answer(status="apart", incident=link.incident_id, **here._asdict())
     if decided != _decision(link):
         await _decide(db, link, decided)
         if decided == envelope.decision:
             link.sent_turn = decided.turn  # KP Rück knows its own decision
     if decided.apart:
-        return Answer(status="apart", **decided._asdict())
+        return Answer(status="apart", incident=link.incident_id, **decided._asdict())
     state = envelope.state
     news = live_link.news(envelope, link.in_version, link.in_digest) if state else "old"
     await _connect(db, link, envelope.incident, state.number if state and news == "new" else link.card_number, now)

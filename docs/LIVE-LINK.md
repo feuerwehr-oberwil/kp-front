@@ -54,7 +54,8 @@ Only KP Front asks: every real Einsatz that runs there, or that ended within 24 
   «Verbinden» or «Eigener Einsatz». A no is remembered. One question per card at a time, and the first answer counts.
 - **Opened by hand in both apps:** the Einsatz of KP Front is a card at once, like every alarm, and that card asks
   «Gleicher Einsatz wie …?». «Verbinden» joins it into the older card, and the link goes along.
-- **Never a card that is deleted, in an archived Ereignis or in an Übung.**
+- **Never a card that is deleted, in an archived Ereignis or in an Übung.** A card that is merged with an exercise card, or whose Ereignis
+  becomes an Übung, leaves the link at once, before anything of KP Front is written or shown.
 - **Two Einsätze of KP Front on one card** (after «Zusammenführen»): the card's own connection goes on and the
   card asks which one counts.
 - **«Verbindung lösen»** is in both apps, and «Wieder verbinden» too. It takes away what came from the other
@@ -73,7 +74,8 @@ Only KP Front asks: every real Einsatz that runs there, or that ended within 24 
   and sends again. So a backup restored in one of the apps heals by itself.
 - **«Verbindung lösen» is counted too** (`turn`), and so is a withdrawal (deleted, or an Übung). The later decision
   wins; decided in both apps at the same time, they stay apart. A message from before the decision changes nothing, whatever it says.
-- **Each side keeps the other one's id.** A message that names another one than the connected one is refused.
+- **Each side keeps the other one's id.** A request or an answer that names another one than the connected one counts for
+  nothing, and its refusal says nothing of what was decided here.
 - **After 100 seconds of silence** the values of the other app turn pale and keep the time they are from. Closed in both
   apps, it is 25 minutes, and with a complete Rapport nothing turns pale: nothing more is to come. Without a complete Rapport the signs of life go on, so that its completion arrives however late.
 - **Updates in any order:** an unknown field is ignored, and an absent part means «this app does not say»,

@@ -190,6 +190,15 @@ def later(ours: Decision, theirs: Decision) -> Decision:
     return Decision(ours.turn, ours.released or theirs.released, ours.withdrawn or theirs.withdrawn)
 
 
+def heard(ours: Decision, theirs: Decision, *, known: UUID | None, named: UUID | None) -> Decision | None:
+    """The decision that holds after a message of the other app, an envelope or an answer. `known`: the
+    Einsatz this one is connected to, `named`: the one the message is about. None: it is about another one,
+    so nothing of it counts, and a refusal for that says nothing of the decision here."""
+    if known is not None and named is not None and known != named:
+        return None
+    return later(ours, theirs)
+
+
 def silent(last: datetime | None, now: datetime, *, closed: bool) -> bool:
     """Whether the other app counts as not reachable."""
     return last is None or now - last > (SILENT_AFTER_CLOSED if closed else SILENT_AFTER)
