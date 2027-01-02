@@ -304,6 +304,33 @@ async def test_release_here_travels_and_an_older_envelope_does_not_undo_it(signe
     assert rows[-2:] == ["Verbindung zu KP Rück gelöst", "Wieder mit KP Rück verbunden"]
 
 
+@pytest.mark.parametrize("on_a_device", [True, False])
+async def test_two_that_change_one_connection_wait_in_turn(signed_in, db_session, rueck, monkeypatch, on_a_device):
+    if db_session.bind.dialect.name != "postgresql":
+        pytest.skip("SQLite has no row locks")
+    inc = await _open(signed_in, db_session)
+    await _say(signed_in, _from_rueck(inc))
+    decide, rivals = kp_rueck_link._decide, []
+
+    async def rival() -> None:
+        async with rueck.factory() as db:
+            await kp_rueck_link._locked(db, uuid.UUID(inc))
+
+    async def meanwhile(*args) -> None:
+        rivals.append(asyncio.create_task(rival()))
+        await asyncio.sleep(0.3)  # long enough to hold all it can get
+        await decide(*args)
+
+    monkeypatch.setattr(kp_rueck_link, "_decide", meanwhile)
+    if on_a_device:
+        r = await signed_in.post(f"/api/incidents/{inc}/kp-rueck-link", json={"released": True})
+        assert r.status_code == 204, r.text
+    else:
+        assert (await _say(signed_in, _from_rueck(inc, 2, steps=["r1"])))["status"] == "apart"
+    await asyncio.gather(*rivals)
+    assert (await _rows(db_session))[-1] == "Verbindung zu KP Rück gelöst"
+
+
 async def test_the_devices_count_goes_along(signed_in, db_session, rueck):
     inc = await _open(signed_in, db_session)
     await _say(signed_in, _from_rueck(inc, state={"number": 7}))
