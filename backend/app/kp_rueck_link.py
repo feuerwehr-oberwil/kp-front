@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 ASK_AFTER_END = timedelta(hours=24)
 
 #: Rapport fields the alarm, the milestones and the vehicles' positions fill without anybody here.
-_AUTOMATIC = frozenset({"alarmText", "startedAt", "alarmiertAt", "ausgeruecktAt", "gruppen", "fahrzeuge"})
+_AUTOMATIC = frozenset({"alarmText", "startedAt", "alarmiertAt", "gruppen", "fahrzeuge"})
 
 
 def enabled() -> bool:
@@ -105,7 +105,9 @@ def _filled(value: object) -> bool:
 def _by_hand(meta: dict[str, Any]) -> bool:
     """Whether somebody here filled any field of the Rapport."""
     times = [*(meta.get("gruppen") or []), *(meta.get("fahrzeuge") or [])]
-    return any(_filled(value) for name, value in meta.items() if name not in _AUTOMATIC) or any(
+    # «Ausgerückt» is typed where no vehicle has times, and follows from those otherwise.
+    automatic = _AUTOMATIC | {"ausgeruecktAt"} if meta.get("fahrzeuge") else _AUTOMATIC
+    return any(_filled(value) for name, value in meta.items() if name not in automatic) or any(
         isinstance(row, dict) and row.get("manual") for row in times
     )
 
@@ -267,8 +269,10 @@ async def _envelope(
     if here.apart or inc is None:
         return base if link.sent_turn < link.turn else None
     if link.card_id is None:
-        # An Einsatz on its way to KP Rück becomes a card there first.
-        if delivery == "pending" or (link.sent_at and now - _aware(link.sent_at) < live_link.HEARTBEAT):
+        # An Einsatz on its way to KP Rück becomes a card there first. A closed one goes there no more.
+        if (delivery == "pending" and inc.is_open) or (
+            link.sent_at and now - _aware(link.sent_at) < live_link.HEARTBEAT
+        ):
             return None
         return base.model_copy(update={"place": _place(inc), "alarms": await _alarms(db, inc)})
     state = await out_state(db, inc, link, meta, attendance)
@@ -459,7 +463,7 @@ async def tick(
 
 
 async def receive(db: AsyncSession, envelope: Envelope, *, now: datetime | None = None) -> Answer:
-    """Take one envelope of KP Rück. It speaks only for a card it connected. The caller commits."""
+    """Take one envelope of KP Rück: first whether it counts, then what it changes. The caller commits."""
     now = now or datetime.now(UTC)
     if envelope.peer is None:
         return Answer(status="unknown")
@@ -473,23 +477,24 @@ async def receive(db: AsyncSession, envelope: Envelope, *, now: datetime | None 
             .on_conflict_do_nothing(index_elements=["incident_id"])
         )
         link = await db.get_one(KpRueckLink, inc.id, with_for_update=True, populate_existing=True)
-    decided = live_link.later(_presence(link, inc), envelope.decision)
+    here = _presence(link, inc)
+    if envelope.turn < here.turn or link.card_id not in (None, envelope.incident):
+        return Answer(status="apart", **here._asdict())  # said before the last decision, or for another card
+    decided = live_link.later(here, envelope.decision)
     if decided != _decision(link):
         await _decide(db, link, decided)
         if decided == envelope.decision:
             link.sent_turn = decided.turn  # KP Rück knows its own decision
-    if decided.apart or envelope.turn < decided.turn:
+    if decided.apart:
         return Answer(status="apart", **decided._asdict())
-    if link.card_id not in (None, envelope.incident):
-        return Answer(status="apart", turn=decided.turn)  # another card is connected here
-    await _connect(db, link, envelope.incident, envelope.state.number if envelope.state else link.card_number, now)
-    if envelope.state is not None:
-        news = live_link.news(envelope, link.in_version, link.in_digest)
-        if news == "new":
-            link.in_state = envelope.state.model_dump(mode="json")
-            link.in_version, link.in_digest = envelope.version, envelope.digest
-        if news != "old":
-            link.in_at = now
+    state = envelope.state
+    news = live_link.news(envelope, link.in_version, link.in_digest) if state else "old"
+    await _connect(db, link, envelope.incident, state.number if state and news == "new" else link.card_number, now)
+    if state and news == "new":
+        link.in_state = state.model_dump(mode="json")
+        link.in_version, link.in_digest = envelope.version, envelope.digest
+    if news != "old":
+        link.in_at = now
     return Answer(
         status="linked", incident=link.incident_id, have=link.in_version, digest=link.in_digest, turn=link.turn
     )

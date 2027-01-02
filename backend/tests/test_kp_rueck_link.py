@@ -225,6 +225,29 @@ async def test_the_end_goes_even_when_it_comes_before_the_connection(signed_in, 
     assert rueck.got[-1].state is not None and rueck.got[-1].state.closed_at is not None
 
 
+async def test_closed_while_the_answer_about_its_card_was_lost_it_still_says_its_end(signed_in, db_session, rueck):
+    """The card was made in KP Rück, and nothing here knows: its delivery stays pending."""
+    r = await signed_in.post("/api/incidents", json={"title": "Wasser im Keller", "address": ADDRESS})
+    inc = r.json()["id"]
+    await _write(db_session, inc, reportMeta={"summary": "Fertig."})
+    assert (await signed_in.patch(f"/api/incidents/{inc}", json={"is_archived": True})).status_code == 200
+    assert (await db_session.scalars(select(KpRueckDelivery.state))).all() == ["pending"]
+    await rueck.tick()
+    await rueck.tick(3)
+    state = rueck.got[-1].state
+    assert state and state.closed_at and state.report and state.report.summary == "Fertig."
+
+
+async def test_another_card_decides_nothing_and_an_old_state_changes_no_number(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await _say(signed_in, _from_rueck(inc, 2, state={"number": 7}))
+    other = {"incident": str(uuid.uuid4())}
+    assert (await _say(signed_in, _from_rueck(inc, 3, turn=5, released=True) | other))["status"] == "apart"
+    await _say(signed_in, _from_rueck(inc, 1, state={"number": 3}))
+    seen = await _seen(signed_in)
+    assert seen and (seen["status"], seen["number"]) == ("linked", 7)
+
+
 async def test_kp_rueck_connects_it_and_only_the_newest_state_counts(signed_in, db_session, rueck):
     inc = await _open(signed_in, db_session)
     assert await _seen(signed_in) is None
@@ -370,6 +393,8 @@ async def test_a_deleted_einsatz_is_withdrawn_and_keeps_no_value_here(signed_in,
         ({"kontaktpersonNone": True}, True),
         ({"gerettete": {"personen": 0}}, True),
         ({"fahrzeuge": [{"id": "tlf", "manual": True, "ausgerueckt": "2026-12-01T19:01:00+00:00"}]}, True),
+        ({"ausgeruecktAt": "2026-12-01T19:04:00+00:00"}, True),
+        ({"ausgeruecktAt": "2026-12-01T19:04:00+00:00", "fahrzeuge": [{"id": "tlf"}]}, False),
         ({"alarmiertAt": "2026-12-01T19:00:00+00:00", "gruppen": [{"id": "a", "alarmedAt": "x"}]}, False),
         ({"remarks": " ", "kontaktpersonNone": False, "partnerContacts": []}, False),
     ],
