@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { PlanDocument, TimelineEvent } from '../types'
 import { useMinuteTick } from '../lib/minuteClock'
 import { linkParts, type JournalLink } from '../lib/journalLinks'
@@ -7,6 +7,7 @@ import { useIsPhone } from '../lib/useIsPhone'
 import { readsStrip, useReader } from '../lib/laneVars'
 import { useSteadyFns } from '../lib/useSteadyFns'
 import { useSaveWhenShut } from '../lib/shutSave'
+import { useOnceTrue } from '../lib/useOnceTrue'
 import { SearchField } from './SearchField'
 import { FilterStrip } from './FilterStrip'
 import c from './SurfaceControls.module.css'
@@ -299,14 +300,12 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   })
   // The Einsatz closed on another device under an open correction: its text goes to the caller, and
   // the editor goes with it – its «Speichern» would write nothing.
-  useLayoutEffect(() => {
-    if (!einsatzOver) return
+  useOnceTrue(einsatzOver, () => {
     const typed = [txDirty()?.value.trim(), rowDirty()?.value.trim()].filter((t) => !!t) as string[]
     if (typed.length) onKeepTyped?.(typed)
     setEditTx(null)
     setEditRow(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the moment of the close alone
-  }, [einsatzOver])
+  })
   // the sheet's title is the row's message, capped at five lines (10-journal · .jr-detail-title);
   // a capped one stands whole in the body too, so no word of the record is out of reach
   const [detailClamped, setDetailClamped] = useState(false)
