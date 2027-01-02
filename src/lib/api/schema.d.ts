@@ -4611,6 +4611,7 @@ export interface paths {
         /**
          * Organizer Map File
          * @description The file of one listed layer or offline map: what the app's own ``/api/reference`` sends.
+         *     A version that is not the current one is a 409: the reader's list is old.
          */
         get: operations["organizer_map_file_api_integrations_map_layers_files__dataset_id__get"];
         put?: never;
@@ -19243,7 +19244,7 @@ export interface operations {
     organizer_map_file_api_integrations_map_layers_files__dataset_id__get: {
         parameters: {
             query?: {
-                /** @description The version from the list, as a cache key */
+                /** @description The version from the list */
                 v?: number | null;
             };
             header?: {

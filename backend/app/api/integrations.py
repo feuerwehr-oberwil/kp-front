@@ -159,13 +159,16 @@ async def organizer_map_file(
     dataset_id: str,
     request: Request,
     _reader: MapReader,
-    v: int | None = Query(default=None, ge=1, description="The version from the list, as a cache key"),
+    v: int | None = Query(default=None, ge=1, description="The version from the list"),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    """The file of one listed layer or offline map: what the app's own ``/api/reference`` sends."""
+    """The file of one listed layer or offline map: what the app's own ``/api/reference`` sends.
+    A version that is not the current one is a 409: the reader's list is old."""
     _, files = await _map_data(db)
     if dataset_id not in files:
         raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
+    if v is not None and v != files[dataset_id].version:
+        raise HTTPException(status_code=409, detail="Diese Version ist ersetzt – bitte die Liste neu lesen")
     return await download_reference(dataset_id, request, None, bbox=None, form=None, v=v, db=db)
 
 

@@ -325,7 +325,7 @@ organizer's key does not open them, and they do not need the Objektbesuche modul
 | Route | Answer |
 | --- | --- |
 | `GET /map-layers` | the station's map layers and offline map slices, for KP Rück's map: `{layers:[{id, group, label, kind, tiles \| file, …}], maps:[file]}` with `file = {dataset_id, version, updated_at, size}`. |
-| `GET /map-layers/files/{dataset_id}` | the file of a listed layer (`geo:…`, GeoJSON) or map slice (`map:base`, `map:photo`) · `404` anything else. ⚠️ Utility cadastre can be under a data agreement: set the key only when the agreement covers KP Rück |
+| `GET /map-layers/files/{dataset_id}` | the file of a listed layer (`geo:…`, GeoJSON) or map slice (`map:base`, `map:photo`) · `404` anything else · `409` when `?v=` is not the current version: read the list again. ⚠️ Utility cadastre can be under a data agreement: set the key only when the agreement covers KP Rück |
 
 ### Visit programmes — reusable routes and scheduled rounds
 

@@ -15947,7 +15947,7 @@
           "integrations"
         ],
         "summary": "Organizer Map File",
-        "description": "The file of one listed layer or offline map: what the app's own ``/api/reference`` sends.",
+        "description": "The file of one listed layer or offline map: what the app's own ``/api/reference`` sends.\nA version that is not the current one is a 409: the reader's list is old.",
         "operationId": "organizer_map_file_api_integrations_map_layers_files__dataset_id__get",
         "parameters": [
           {
@@ -15973,10 +15973,10 @@
                   "type": "null"
                 }
               ],
-              "description": "The version from the list, as a cache key",
+              "description": "The version from the list",
               "title": "V"
             },
-            "description": "The version from the list, as a cache key"
+            "description": "The version from the list"
           },
           {
             "name": "authorization",

@@ -96,6 +96,8 @@ async def test_sends_only_listed_files(client, layers, db_session):
     await set_key(db_session)
     got = await client.get(f"{LIST}/files/geo:pipes?v=3", headers=bearer())
     assert got.status_code == 200 and got.content == PIPES
+    # Replaced since the reader's list: never the new bytes under the old version.
+    assert (await client.get(f"{LIST}/files/geo:pipes?v=2", headers=bearer())).status_code == 409
     assert (await client.get(f"{LIST}/files/map:base", headers=bearer())).content == b"slice"
     for other in ("geo:private", "geo:gone", "geo:lost", "gwr", "map:photo"):
         assert (await client.get(f"{LIST}/files/{other}", headers=bearer())).status_code == 404
