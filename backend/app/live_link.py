@@ -357,9 +357,12 @@ def _number(phone: str) -> str:
     return "".join(c for c in phone if c.isalnum() or c == "+")
 
 
+_CANTONS = "ag|ai|ar|be|bl|bs|fr|ge|gl|gr|ju|lu|ne|nw|ow|sg|sh|so|sz|tg|ti|ur|vd|vs|zg|zh"
 #: «… 4104 Oberwil BL», as `_words` leaves it: the street, the postcode and the place. Other words after
 #: the postcode are not surely the place, so nothing is left out of such a text.
-_TOWN = re.compile(r"(.+?) (\d{4,5})(?: ((?:(?:st\.?|bad|la|le|les) )?[^\W\d][^\s\d]*))?(?: \(?[a-z]{2}\)?)?")
+_TOWN = re.compile(
+    r"(.+?) (\d{4,5})(?: ((?:(?:st\.?|bad|la|le|les) )?[^\W\d][^\s\d]*))?" rf"(?: \(?(?:{_CANTONS})\)?)?"
+)
 
 
 def _same_text(a: str, b: str) -> bool:
