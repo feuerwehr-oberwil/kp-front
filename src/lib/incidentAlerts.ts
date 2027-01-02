@@ -152,12 +152,14 @@ export function freshAlarmCandidate(
  *  is compared explicitly: a QR journal append bumps only the counter (updated_at is pinned
  *  — bookkeeping, not a content change), and the QR-usage chip must still refresh. So are the
  *  Trupps at the alarm tier (lib/foreignAlarm): a Trupp goes overdue by time passing, with
- *  nothing saved. */
+ *  nothing saved. So is the link to KP Rück: it moves without a save here, and its `as_of` is what
+ *  tells the workspace to read KP Rück's values again. */
 export function sameIncidentList(a: IncidentMeta[] | null, b: IncidentMeta[]): boolean {
   if (!a || a.length !== b.length) return false
   return a.every((x, n) => x.id === b[n].id && x.updated_at === b[n].updated_at && x.capture_writes === b[n].capture_writes
-    && dueKey(x) === dueKey(b[n]))
+    && dueKey(x) === dueKey(b[n]) && linkKey(x) === linkKey(b[n]))
 }
+const linkKey = (i: IncidentMeta) => JSON.stringify(i.kp_rueck_link ?? null)
 const dueKey = (i: IncidentMeta) => (i.atemschutz_due ?? []).map((t) => `${t.id}:${t.reason}`).join('|')
 
 /** The list as the OPEN Einsatz's workspace sees it (App · useKept): every field of every row,

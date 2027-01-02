@@ -27,7 +27,7 @@ import httpx
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from .alarms import HANDOVER_ROW_PREFIX
+from .alarms import HANDOVER_ROW_PREFIX, is_demo_deployment
 from .config import is_staging, settings
 from .database import async_session_maker
 from .divera import CATEGORY_LABELS
@@ -58,7 +58,8 @@ class RefusedError(Exception):
 
 
 def enabled() -> bool:
-    """Configured, and not a staging copy: its database and variables can be production's."""
+    """Configured, and not a staging copy: its database and variables can be production's. ``tick``
+    asks about the demo too."""
     return bool(settings.kp_rueck_alarm_url) and not is_staging()
 
 
@@ -190,6 +191,8 @@ async def tick(
         return
     factory, now = factory or async_session_maker, now or datetime.now(UTC)
     async with factory() as db:
+        if await is_demo_deployment(db):
+            return
         found = await _next(db, now)
         if found is None:
             return

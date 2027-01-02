@@ -129,6 +129,26 @@
       ]
     },
     {
+      "id": "live-link",
+      "title": "Live link between the two apps",
+      "owner": "kp-front",
+      "question": "Could one app send what the other one reads differently?",
+      "files": [
+        {
+          "path": "backend/app/live_link.py",
+          "sha256": "30a3e5a4e77874b0531a67901be9c209d3f17c2196336d24798f971986e3c129"
+        },
+        {
+          "path": "backend/tests/test_live_link.py",
+          "sha256": "b5c30de4c1b80904cdadb0b96909497679b1454574f1f18607ac0d61c2e56084"
+        },
+        {
+          "path": "docs/LIVE-LINK.md",
+          "sha256": "2beb34b4589371b60eeb94cbab80c5168445967b91fee11499ba44af7b6325a7"
+        }
+      ]
+    },
+    {
       "id": "attendance-hours",
       "title": "Attendance hours test values",
       "owner": "kp-front",
@@ -229,7 +249,7 @@
         },
         {
           "path": "shared/README.md",
-          "sha256": "7edceb47a76228b5d93ef3f46ebc62fbdfb3e540eaf9c71f344a6a7cee24d233"
+          "sha256": "3af74c98d40a6c52e035fed4634c5cc41e1bd8129e9ae0aa3b014f4d3cfdab86"
         },
         {
           "path": "backend/tests/test_shared_files.py",

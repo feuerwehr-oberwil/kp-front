@@ -178,6 +178,9 @@ import { useGhostTrails } from './lib/useGhostTrails'
 import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, trailSources } from './lib/truppTrails'
 import { annotatedPlans, changedReportMetaLines, einsatzleiterFromScene, normalizeReportMeta } from './lib/report'
 import { useAbschluss } from './lib/useAbschluss'
+import { useKpRueckReport } from './lib/useKpRueckReport'
+import { useKpRueckDetails } from './lib/useKpRueckDetails'
+import { KpRueckAddressMeldung } from './components/KpRueckAddressMeldung'
 import { useRowMediaUpload } from './lib/useRowMediaUpload'
 import { useGeorefFits } from './lib/useGeorefFits'
 import { useEntityTyping } from './lib/useEntityTyping'
@@ -1787,6 +1790,11 @@ function IncidentWorkspaceView({
     shownEinsatzleiter,
     fileEinsatzleiterAtClose: canWriteRecord ? fileEinsatzleiterAtClose : undefined,
   })
+  useKpRueckReport({
+    id: incidentMeta.id, link: qrMeta.kp_rueck_link, enabled: canWriteRecord && !replayActive,
+    open: abschlussMissing.length, leader: shownEinsatzleiter,
+  })
+  const kpRueck = useKpRueckDetails({ id: incidentMeta.id, link: qrMeta.kp_rueck_link, enabled: canWriteRecord && !replayActive })
   // «Alle Einsätze» closes THIS Einsatz through the same confirm (prop `abschlussRef`) — offered
   // exactly where the Einsatz-Menü row is (WorkspaceTopBar · onArchive)
   const canCloseHere = canCloseIncident && !readOnly && !incidentMeta.is_archived
@@ -3382,6 +3390,7 @@ function IncidentWorkspaceView({
         error={personnelError}
         blockedIds={blockedAttendanceIds}
         onAddGuest={canEditRecord ? addGuest : undefined}
+        kpRueck={kpRueck.details && qrMeta.kp_rueck_link ? { details: kpRueck.details, link: qrMeta.kp_rueck_link } : undefined}
         onMarkPresent={markPresent}
         onMarkLeft={markLeft}
         onClear={clearAttendance}
@@ -3643,7 +3652,12 @@ function IncidentWorkspaceView({
         /></Suspense></SurfaceBoundary>
       )}
 
+      {kpRueck.details?.address && (
+        <KpRueckAddressMeldung id={incidentMeta.id} own={qrMeta.address ?? null} offer={kpRueck.details.address}
+          onAnswer={(take) => kpRueck.answer('address', take)} />
+      )}
       <RapportSurface {...{
+        kpRueck, kpRueckSilent: !!qrMeta.kp_rueck_link?.silent,
         mode, guarded, incidentMeta, reportMeta, pickablePersonnel, presentIds, timeline, annotatedPlanCount,
         allTrupps, attendance, mittel, entities, drawings, media, azIntervalMin, azGraceSec, checklists,
         planDocs, mapLayers, sym, incidentView, camera, symbolCaptions, board, effBuilding, captureUsage,

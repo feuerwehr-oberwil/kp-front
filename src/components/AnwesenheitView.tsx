@@ -40,6 +40,8 @@ import { Button, IconButton } from './Button'
 import { LoadingStatus, ShellLoader } from './ShellLoader'
 import { ZeitplanView } from './ZeitplanView'
 import { BandGrid } from './BandGrid'
+import { KpRueckAssigned } from './KpRueckAssigned'
+import type { KpRueckDetails, KpRueckLink } from '../lib/incidents'
 import { AnrueckendBlock } from './AnrueckendBlock'
 import s from './Anwesenheit.module.css'
 import { readsStrip } from '../lib/laneVars'
@@ -532,7 +534,7 @@ export function AnwesenheitView({
   shifts, bands, onCreateBand, onSaveBand, onRemoveBand, onCycleCell, onSetCellState, onPutCellState,
   startedAt, onAddShift, onAddShiftSpan, onReplaceShift, onSetShiftTime, onRemoveShift,
   onPrintZeitplan, onDownloadZeitplan, zeitplanPrintOnline,
-  livePositions, incidentCenter, onShowOnMap, incidentId, diveraResponsesFor, onBackToRapport, endedAt, closed = false, onReopen, plannedUnnamed = false,
+  livePositions, incidentCenter, onShowOnMap, incidentId, diveraResponsesFor, onBackToRapport, endedAt, closed = false, onReopen, plannedUnnamed = false, kpRueck,
 }: {
   people: Person[]
   attendance: AttendanceState
@@ -542,7 +544,9 @@ export function AnwesenheitView({
   /** person ids assigned to an active Trupp — locked against "Gegangen" until released */
   blockedIds: Set<string>
   /** record somebody who is not on the Mannschaftsliste — see useAttendanceActions · addGuest */
-  onAddGuest?: (name: string) => void
+  onAddGuest?: (name: string, note?: string, from?: { kpRueck?: string }) => void
+  /** who KP Rück assigned, while the Einsatz is connected to its card (lib/useKpRueckDetails) */
+  kpRueck?: { details: KpRueckDetails; link: KpRueckLink }
   /** a link reader does not get the name of somebody who was only planned (docs/roles-and-access.md):
    *  their shift then has a row «Nur geplant» in the Zeitplan */
   plannedUnnamed?: boolean
@@ -1107,6 +1111,11 @@ export function AnwesenheitView({
       canEdit={canEdit} onMarkPresent={onMarkPresent} />
   )
 
+  const fromKpRueck = kpRueck && !narrowed && (
+    <KpRueckAssigned {...kpRueck} people={people} attendance={attendance}
+      canEdit={canEdit} onMarkPresent={onMarkPresent} onAddGuest={onAddGuest} />
+  )
+
   const personRow = (p: Person) => {
     const a = attendance[p.id]
     const state = presenceState(a)
@@ -1358,6 +1367,7 @@ export function AnwesenheitView({
         />
       ) : byState ? (
         <div className={s.states} ref={listRef}>
+          {fromKpRueck}
           {anrueckend}
           <div className={cx(s.stateCols, counts.left > 0 && s.withLeft)}>
             {stateGroups.map((state) => {
@@ -1377,6 +1387,7 @@ export function AnwesenheitView({
         </div>
       ) : (
         <div className={s.grid}>
+          {fromKpRueck}
           {anrueckend}
           {rows.map(personRow)}
           {guestRow}

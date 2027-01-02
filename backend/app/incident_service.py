@@ -22,6 +22,7 @@ from sqlalchemy.orm import defer
 from . import audit, live_wait, push, workspace_changes
 from .alarm_validation import ALARM_VALIDATED_KEYS, validate_alarm_workspace
 from .database import execute_dml
+from .kp_rueck_link_fields import saved_late
 from .models import INCIDENT_ACTIVE_STATUSES, Incident, lifecycle_open
 from .schemas import WorkspaceOut, WorkspacePut, _scrub_drawing_props
 from .vehicle_presence import keep_server_gps
@@ -307,6 +308,7 @@ async def apply_workspace_put(
         # report server_rev == your_base_rev — and it re-decodes megabytes of JSONB to do it.
         raise workspace_revision_conflict(await _rev(db, incident_id), body.base_rev)
     new_rev = body.base_rev + 1
+    await saved_late(db, inc, body.workspace, body.edited_at)
     # An Atemschutznotfall raised (or ended) by this save is pushed the moment it commits — the
     # 30 s sweep stays the fallback and shares its dedup key (app/push · notify_notfall_changes)
     await push.notify_notfall_changes(db, inc, previous.get("trupps"), body.workspace.get("trupps"))

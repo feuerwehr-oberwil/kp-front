@@ -14,6 +14,7 @@ they are shared **by copy**. There is no package and no third repository:
 | `roster-snapshot` | one station's roster file could be valid for one product and refused by the other |
 | `station-index` | one station's `index.json` could resolve to different files in the two products |
 | `alarm-intake` | one dispatch webhook could be accepted by one app and refused by the other |
+| `live-link` | one app could send a state the other reads differently |
 | `attendance-hours` | the same presence could count as different hours in the two reports |
 | `offsite-backup` | one app could write a backup that the documented restore does not read |
 | `snail` | the two apps would show a different loading mascot |
@@ -30,7 +31,7 @@ decides what a crash entry *contains* is shared.
 
 A shared module's own test file is shared with it (`test_station_index.py`,
 `test_roster_snapshot_ingest.py`, `test_roster_snapshot_from_csv.py`,
-`test_offsite_store.py`): otherwise one side could weaken the test of shared code and no check
+`test_offsite_store.py`, `test_live_link.py`): otherwise one side could weaken the test of shared code and no check
 would notice.
 
 The landing pages share `site/landing.css`, `site/build.mjs` and `site/theme.js`. The lightbox

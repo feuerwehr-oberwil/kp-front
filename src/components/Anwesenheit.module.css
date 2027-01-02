@@ -339,6 +339,9 @@ button.ort:active .ortChip, button.ort[data-popup-open] .ortChip { background-im
   min-height: var(--tap); padding: var(--sp-1) var(--sp-3); border: none; background: none; cursor: pointer;
   text-align: left; font: inherit; color: var(--ink); border-radius: var(--r-ctl);
 }
+/* «Von KP Rück zugeteilt» (KpRueckAssigned) wears the same card; its head does not fold */
+.kprHead { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-3); row-gap: 2px; min-height: var(--tap); padding: var(--sp-1) var(--sp-3); }
+.kprPale { opacity: .6; }
 .anrHead:active { background-image: linear-gradient(var(--press), var(--press)); }
 .anrHead > svg { width: 15px; height: 15px; flex: none; margin-left: auto; color: var(--ink-dim); }
 .anrTitle { display: inline-flex; align-items: center; gap: var(--sp-2); font: var(--fw-heavy) var(--fs-2) var(--body); }

@@ -21,7 +21,17 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from .. import alarm_update, audit, incident_archive, kp_rueck_send, live_wait, storage, workspace_changes
+from .. import (
+    alarm_update,
+    audit,
+    incident_archive,
+    kp_rueck_link,
+    kp_rueck_link_fields,
+    kp_rueck_send,
+    live_wait,
+    storage,
+    workspace_changes,
+)
 from .. import personnel as personnel_svc
 from ..alarm_validation import validate_trupp
 from ..alarms import find_by_source_ref, is_demo_deployment, kp_rueck_numbers, lock_alarm_identity
@@ -72,6 +82,10 @@ from ..schemas import (
     IncidentFull,
     IncidentMeta,
     IncidentPatch,
+    KpRueckAnswer,
+    KpRueckDetails,
+    KpRueckLinkDecision,
+    KpRueckLinkDerived,
     SignatureCheckIn,
     SignatureCheckOut,
     TruppsPut,
@@ -206,7 +220,8 @@ async def list_incidents(
     due = await _atemschutz_due(db, [i.id for i in rows if i.is_open])
     ended = await _report_ended(db, [i.id for i in rows if not i.is_open])
     numbers = await kp_rueck_numbers(db, [i.id for i in rows])
-    if not due and not ended and not numbers:
+    links = await kp_rueck_link.views(db, rows)
+    if not due and not ended and not numbers and not links:
         return rows
     return [
         IncidentMeta.model_validate(i).model_copy(
@@ -214,9 +229,10 @@ async def list_incidents(
                 **({"atemschutz_due": due[i.id]} if i.id in due else {}),
                 **({"report_ended_at": ended[i.id]} if i.id in ended else {}),
                 **({"kp_rueck_numbers": numbers[i.id]} if i.id in numbers else {}),
+                **({"kp_rueck_link": links[i.id]} if i.id in links else {}),
             }
         )
-        if i.id in due or i.id in ended or i.id in numbers
+        if i.id in due or i.id in ended or i.id in numbers or i.id in links
         else i
         for i in rows
     ]
@@ -1018,6 +1034,7 @@ async def patch_incident(
             payload={"exercise": data["is_exercise"]},
         )
         await kp_rueck_send.enqueue(db, inc)
+        await kp_rueck_link.no_link_here(db, inc.id, inc.is_exercise)
     if "report_done_at" in data and data["report_done_at"] != report_done_before:
         await audit.append_event(
             db,
@@ -1187,6 +1204,59 @@ async def undo_alarm_update(
     return inc
 
 
+# --- The live link to KP Rück (app/kp_rueck_link) --------------------------------------------
+
+
+@router.post("/{incident_id}/kp-rueck-link", status_code=status.HTTP_204_NO_CONTENT)
+async def decide_kp_rueck_link(
+    incident_id: uuid.UUID, body: KpRueckLinkDecision, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> None:
+    """«Verbindung lösen» and «Wieder verbinden», for every device. KP Rück hears it on the next tick."""
+    await get_incident_or_404(db, incident_id)
+    if not kp_rueck_link.enabled() or not await kp_rueck_link.decide(db, incident_id, released=body.released):
+        raise HTTPException(status_code=409, detail="Nicht mit KP Rück verbunden")
+
+
+@router.put("/{incident_id}/kp-rueck-link/derived", status_code=status.HTTP_204_NO_CONTENT)
+async def note_kp_rueck_derived(
+    incident_id: uuid.UUID, body: KpRueckLinkDerived, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> None:
+    """What a device derives for KP Rück: the Rapport's missing details and the Einsatzleiter on the Lage."""
+    await get_incident_or_404(db, incident_id)
+    if kp_rueck_link.enabled():
+        await kp_rueck_link.note_derived(db, incident_id, report_open=body.report_open, leader=body.leader)
+
+
+@router.get("/{incident_id}/kp-rueck-link", response_model=KpRueckDetails | None)
+async def read_kp_rueck_details(
+    incident_id: uuid.UUID, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> KpRueckDetails | None:
+    """What KP Rück says about the Einsatz. Names and a number: only for who writes the record."""
+    return await kp_rueck_link_fields.details(db, await get_incident_or_404(db, incident_id))
+
+
+@router.post("/{incident_id}/kp-rueck-link/answer", status_code=status.HTTP_204_NO_CONTENT)
+async def answer_kp_rueck(
+    incident_id: uuid.UUID, body: KpRueckAnswer, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> None:
+    """One tap on KP Rück's address or contact; 409 when the question is another one by now, or was answered."""
+    inc = await get_incident_or_404(db, incident_id, lock=True)
+    source = "el" if user.role == "el" else "client"
+    if not await kp_rueck_link_fields.answer(
+        db, inc, body.field, rev=body.rev, take=body.take, user_id=user.id, source=source
+    ):
+        raise HTTPException(status_code=409, detail="Das wurde inzwischen geändert – bitte neu prüfen")
+
+
+@router.post("/{incident_id}/kp-rueck-link/photos/{photo_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def take_kp_rueck_photo(
+    incident_id: uuid.UUID, photo_id: uuid.UUID, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> None:
+    """Put a photo of KP Rück into the Verlauf; 409 when KP Rück took it back. Tapped twice, it is one row."""
+    if not await kp_rueck_link_fields.take_photo(db, await get_incident_or_404(db, incident_id, lock=True), photo_id):
+        raise HTTPException(status_code=409, detail="Das Foto ist in KP Rück nicht mehr da")
+
+
 # The one accepted maintenance exception is whole-incident hard deletion through `/admin`:
 # `DELETE /api/incidents/{id}` is deployment-admin-only, and a real Einsatz must already be
 # archived (an Übung may be deleted in any state). It deliberately removes the full record and
@@ -1308,5 +1378,6 @@ async def delete_incident(
     # any Übung, the admin's door included (Sol r1 S4): an alarm attached to a drill is not the drill
     if inc.is_exercise:
         await _release_attached_alarms(db, inc)
+    await kp_rueck_link.no_link_here(db, inc.id)
     await db.delete(inc)
     await db.flush()

@@ -67,6 +67,18 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
       taken: 'Incident updated',
       failed: 'Not saved – needs a connection, try again',
     },
+    kpRueckLink: {
+      linked: 'Connected to KP Rück',
+      silent: 'KP Rück is not answering',
+      released: 'Disconnected from KP Rück',
+      number: 'Incident {n}',
+      asOf: 'As of {t}',
+      release: 'Disconnect',
+      reconnect: 'Reconnect',
+      releaseTitle: 'Disconnect from KP Rück?',
+      releaseMsg: 'The two apps no longer follow each other for this incident. What was entered or confirmed here stays.',
+      failed: 'Not saved – try again',
+    },
     // DISPLAY labels for the category select — keyed by the German category value (the submitted
     // value stays German; only the option text is localized).
     kategorienLabels: {

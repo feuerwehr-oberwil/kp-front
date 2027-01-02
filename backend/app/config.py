@@ -14,6 +14,7 @@ import httpx
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from . import live_link
 from .offsite_store import PUBLIC_KEY
 
 logger = logging.getLogger(__name__)
@@ -327,6 +328,11 @@ class Settings(BaseSettings):
     kp_rueck_alarm_url: str = ""
     kp_rueck_alarm_secret: str = ""
 
+    # The live link (app/kp_rueck_link.py, docs/LIVE-LINK.md): a connected Einsatz and its card in KP
+    # Rück follow each other. The value is the link's own secret, the same as KP_FRONT_LINK in KP
+    # Rück, and the switch. Off until set: names and the Rapport travel with it.
+    kp_rueck_link: str = ""
+
     @model_validator(mode="after")
     def _kp_rueck_pair(self) -> "Settings":
         """A half or unusable pair switches the sending off with a warning. It never stops the start:
@@ -342,6 +348,11 @@ class Settings(BaseSettings):
             logger.warning("No Einsatz goes to KP Rück: %s", problem)
             url = secret = ""
         self.kp_rueck_alarm_url, self.kp_rueck_alarm_secret = url, secret
+        key = self.kp_rueck_link.strip()
+        problem = live_link.key_problem(key, self.alarm_webhook_secret.strip(), secret)
+        if problem:
+            logger.warning("The live link to KP Rück is off: KP_RUECK_LINK – %s", problem)
+        self.kp_rueck_link = "" if problem or key.casefold() == "false" else key
         return self
 
     # Public origin of this deployment (e.g. https://front.example.org) — used to compose

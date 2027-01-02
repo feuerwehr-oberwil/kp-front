@@ -1507,6 +1507,9 @@ export interface AttendanceEntry {
    * divergence names the two VALUES instead, which is always available.
    */
   source?: AttendanceSource
+  /** A Gast recorded from «Von KP Rück zugeteilt»: who that is in KP Rück, so the list knows them
+   *  again (lib/useKpRueckDetails · assignedNotHere). Never a name. */
+  kpRueck?: string
 }
 
 /** `'kp'` = am Kommandoposten (die App) · `'capture'` = am QR-Erfassungsbogen. */

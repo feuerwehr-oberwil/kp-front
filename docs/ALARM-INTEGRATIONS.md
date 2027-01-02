@@ -405,6 +405,8 @@ The same call from Divera:
 | Divera before or after, nothing attached | Two cards. The later one carries «mögliches Duplikat» when address or place match (same house, or within 50 m), with «Zusammenführen» |
 | KP Rück hands the card back («An KP Front übergeben») | It names `kp-front` + our id, and the intake answers with this Einsatz (`created: false`) |
 
+With `KP_RUECK_LINK` the two follow each other after that: [`LIVE-LINK.md`](LIVE-LINK.md).
+
 ## 3. The Erfassungs-Poster (station capture)
 
 The admin UI (Verbindungen, the «Erfassung» row) prints a **static A4

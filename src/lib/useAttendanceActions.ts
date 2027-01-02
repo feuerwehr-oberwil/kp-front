@@ -187,7 +187,7 @@ export function useAttendanceActions({ attendance, setAttendance: setAttendanceR
   /* `quiet` (25.09.2026, staging N1): the Trupp form files its Gäste at the save and the crew's
    * ONE «Unter AS: …» row names them all — a second «… als weitere Person erfasst» per person
    * would say the same thing twice (IncidentWorkspace · fileTruppGuest). */
-  const addGuest = (name: string, note?: string, opts?: { quiet?: boolean }): string | undefined => {
+  const addGuest = (name: string, note?: string, opts?: { quiet?: boolean; kpRueck?: string }): string | undefined => {
     const display = name.trim()
     if (!display) return undefined
     // ⚠️ `Date.now()` alone collides: two people walking in together are entered in the same
@@ -198,7 +198,7 @@ export function useAttendanceActions({ attendance, setAttendance: setAttendanceR
     const job = note?.trim()
     setAttendance((cur) => ({
       ...cur,
-      [id]: { ...openPresence(undefined, startedAt, display), ...(job ? { note: job } : {}) },
+      [id]: { ...openPresence(undefined, startedAt, display), ...(job ? { note: job } : {}), ...(opts?.kpRueck ? { kpRueck: opts.kpRueck } : {}) },
     }))
     if (opts?.quiet) return id
     const A = appConfig.copy.anwesenheit

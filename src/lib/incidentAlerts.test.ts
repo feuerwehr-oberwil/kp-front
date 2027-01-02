@@ -217,6 +217,14 @@ describe('sameIncidentList', () => {
     const a = inc({ id: 'a' })
     expect(sameIncidentList([a], [inc({ id: 'a', atemschutz_due: [{ id: 't', name: 'A', reason: 'contact' }] })])).toBe(false)
   })
+
+  it('news of the link to KP Rück counts as a change', () => {
+    const link = { status: 'linked' as const, number: 14, as_of: '2026-07-08T12:00:00Z', silent: false, report_open: null }
+    const a = inc({ id: 'a', kp_rueck_link: link })
+    expect(sameIncidentList([a], [inc({ id: 'a', kp_rueck_link: { ...link } })])).toBe(true)
+    expect(sameIncidentList([a], [inc({ id: 'a', kp_rueck_link: { ...link, as_of: '2026-07-08T12:00:30Z' } })])).toBe(false)
+    expect(sameIncidentList([a], [inc({ id: 'a', kp_rueck_link: { ...link, silent: true } })])).toBe(false)
+  })
 })
 
 // Perf sweep 2 (29.11.2026): the open Einsatz's own save is no news to its workspace – anything else is

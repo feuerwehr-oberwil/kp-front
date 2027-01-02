@@ -308,6 +308,99 @@ class AlarmUpdateAccept(BaseModel):
 AddressPin = Literal["guess", "no_fit"]
 
 
+class KpRueckLinkOut(BaseModel):
+    """The live link of an Einsatz to its card in KP Rück (app/kp_rueck_link.py)."""
+
+    #: asking: not connected yet; the devices say already what only they derive, and show nothing of it.
+    #: paused: KP Rück runs on its box at the moment. released: «Verbindung lösen».
+    status: Literal["asking", "linked", "paused", "released"]
+    number: int | None = None
+    #: when KP Rück was heard last, and whether that is too long ago
+    as_of: datetime | None = None
+    silent: bool = False
+    #: the count of missing details KP Rück was told
+    report_open: int | None = None
+
+
+class KpRueckLinkDecision(BaseModel):
+    """«Verbindung lösen» or «Wieder verbinden»."""
+
+    released: bool
+
+
+class KpRueckLinkDerived(BaseModel):
+    """What only a device can derive of the Rapport (lib/abschluss)."""
+
+    report_open: int = Field(ge=0, le=50)
+    #: the Einsatzleiter drawn on the Lage, while the Rapport names none
+    leader: str | None = Field(default=None, max_length=200)
+
+
+class KpRueckAssigned(BaseModel):
+    """Somebody KP Rück assigned. `personnel_id` when both apps have an id of this member; a name alone is none."""
+
+    name: str
+    personnel_id: uuid.UUID | None = None
+    #: who it is in KP Rück: a Gast that was recorded from this entry keeps it (AttendanceEntry.kpRueck)
+    ref: str = ""
+
+
+class KpRueckContact(BaseModel):
+    name: str = ""
+    phone: str = ""
+    #: both apps changed it: the two values are a question
+    conflict: bool = False
+    #: False: it was decided, and the two apps go on with different contacts
+    ask: bool = True
+    #: when it was set there, if that is known
+    at: datetime | None = None
+    #: names this question in the answer
+    rev: str
+
+
+class KpRueckAddress(BaseModel):
+    address: str
+    #: False: it was decided, and the two apps go on with different addresses
+    ask: bool
+    #: when it was set there, if that is known
+    at: datetime | None = None
+    #: the text is the same and the pin is so many metres away
+    moved_m: int | None = None
+    #: names this question in the answer
+    rev: str
+
+
+class KpRueckPhoto(BaseModel):
+    """A photo from KP Rück that is in no Verlauf row yet (`/api/media/{id}`)."""
+
+    id: uuid.UUID
+    #: when it was taken, if KP Rück knows it
+    at: datetime | None = None
+
+
+class KpRueckDetails(BaseModel):
+    """What KP Rück says about an Einsatz (app/kp_rueck_link · details)."""
+
+    people: list[KpRueckAssigned] = Field(default_factory=list)
+    vehicles: list[str] = Field(default_factory=list)
+    photos: list[KpRueckPhoto] = Field(default_factory=list)
+    #: an offer: nothing of it is in the Rapport before «Übernehmen». Empty: it was cleared there
+    contact: KpRueckContact | None = None
+    #: the contact of the Rapport is the one from KP Rück, and when it was set there, if that is known
+    contact_from_rueck: bool = False
+    contact_from_rueck_at: datetime | None = None
+    address: KpRueckAddress | None = None
+
+
+class KpRueckAnswer(BaseModel):
+    """«Übernehmen» or «behalten» for a value of KP Rück."""
+
+    field: Literal["address", "contact"]
+    #: the question that was shown
+    rev: str = Field(max_length=64)
+    take: bool
+
+
 class IncidentMeta(BaseModel):
     """List/metadata view — never carries the workspace blob."""
 
@@ -363,6 +456,8 @@ class IncidentMeta(BaseModel):
     #: models · Incident.address_pin_removed_at – a «no_fit» took back the guess at this time;
     #: later than the crew's review, «Einsatzdaten prüfen» stands again
     address_pin_removed_at: datetime | None = None
+    #: the live link to KP Rück – filled by the list route only, for a signed-in account
+    kp_rueck_link: KpRueckLinkOut | None = None
 
 
 class IncidentFull(IncidentMeta):

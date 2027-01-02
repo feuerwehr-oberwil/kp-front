@@ -104,6 +104,19 @@ export const intakeCopy = {
       taken: 'Einsatz aktualisiert',
       failed: 'Nicht gespeichert – braucht Verbindung, erneut versuchen',
     },
+    // Der Live-Link zur Karte in KP Rück, im Blatt Einsatzdaten (panels/KpRueckLine)
+    kpRueckLink: {
+      linked: 'Mit KP Rück verbunden',
+      silent: 'KP Rück antwortet nicht',
+      released: 'Von KP Rück getrennt',
+      number: 'Einsatz {n}',
+      asOf: 'Stand {t}',
+      release: 'Verbindung lösen',
+      reconnect: 'Wieder verbinden',
+      releaseTitle: 'Verbindung zu KP Rück lösen?',
+      releaseMsg: 'Die beiden Apps folgen einander bei diesem Einsatz nicht mehr. Was hier eingetragen oder bestätigt wurde, bleibt.',
+      failed: 'Nicht gespeichert – erneut versuchen',
+    },
     // The VKF Schadenkategorien are the SERVER's (`categoryLabels` on GET /api/config, from
     // backend app/divera.py CATEGORY_LABELS) – read through `incidentCategories()`.
     // DISPLAY labels for the category picker, keyed by the German category VALUE (the server's
