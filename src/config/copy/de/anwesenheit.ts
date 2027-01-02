@@ -254,6 +254,8 @@ export const anwesenheitCopy = {
     from: 'aus KP Rück',
     contactFrom: 'Kontaktperson aus KP Rück',
     contactConflict: 'aus KP Rück, hier steht etwas anderes',
+    contactConflictEmpty: 'aus KP Rück, hier gelöscht',
+    contactKeepEmpty: 'Leer lassen',
     takenAt: 'aus KP Rück · {t}',
     photoTake: 'In den Verlauf übernehmen',
     photoRow: 'Foto aus KP Rück',

@@ -140,6 +140,8 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     from: 'de KP Rück',
     contactFrom: 'Personne de contact de KP Rück',
     contactConflict: 'de KP Rück, autre chose est saisi ici',
+    contactConflictEmpty: 'de KP Rück, supprimé ici',
+    contactKeepEmpty: 'Laisser vide',
     takenAt: 'de KP Rück · {t}',
     photoTake: 'Reprendre dans le journal',
     photoRow: 'Photo de KP Rück',

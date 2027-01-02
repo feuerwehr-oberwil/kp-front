@@ -171,6 +171,7 @@
   border: 1px dashed var(--ink-faint); border-radius: var(--r-ctl); }
 .rz-kprueck.is-conflict { border-style: solid; border-color: var(--amber-45); background: color-mix(in srgb, var(--amber) 10%, var(--surface)); }
 .rz-kprueck.is-silent { opacity: .6; }
+.rz-kprueck-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .rz-kprueck-text { display: grid; flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 /* Übergabe Einsatzort (ReportHandover): the receiver over their phone – one fact in two fields,
    so they sit closer than two fields of the section. The name is a textarea as tall as its text:

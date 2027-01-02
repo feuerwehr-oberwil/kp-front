@@ -11,7 +11,8 @@ import { Button } from './Button'
  *  it was set, and is pale while KP Rück is not reachable. */
 export function KpRueckContactOffer({ contact, filled, silent, onAnswer }: {
   contact: NonNullable<KpRueckDetails['contact']>
-  /** the Rapport has a Kontaktperson of its own: it can be kept */
+  /** the Rapport has a Kontaktperson of its own: it can be kept. Without one, a question
+   *  (`conflict`) means that it was cleared here, and it can stay empty. */
   filled: boolean
   silent: boolean
   onAnswer: (take: boolean) => Promise<void>
@@ -34,10 +35,12 @@ export function KpRueckContactOffer({ contact, filled, silent, onAnswer }: {
     <div className={cx('rz-kprueck', contact.conflict && 'is-conflict', silent && 'is-silent')} role="group" aria-label={K.contactFrom}>
       <span className="rz-kprueck-text">
         <b>{cleared ? K.contactCleared : contact.name || contact.phone}</b>
-        <small>{[contact.name && contact.phone, contact.conflict ? K.contactConflict : K.from, at].filter(Boolean).join(' · ')}</small>
+        <small>{[contact.name && contact.phone, contact.conflict ? (filled ? K.contactConflict : K.contactConflictEmpty) : K.from, at].filter(Boolean).join(' · ')}</small>
       </span>
-      {filled && <Button disabled={busy} onClick={() => void answer(false)}>{K.keepOwn}</Button>}
-      <Button disabled={busy} onClick={() => void answer(true)}>{cleared ? K.takeCleared : K.take}</Button>
+      <span className="rz-kprueck-acts">
+        {(filled || contact.conflict) && <Button disabled={busy} onClick={() => void answer(false)}>{filled ? K.keepOwn : K.contactKeepEmpty}</Button>}
+        <Button disabled={busy} onClick={() => void answer(true)}>{cleared ? K.takeCleared : K.take}</Button>
+      </span>
     </div>
   )
 }

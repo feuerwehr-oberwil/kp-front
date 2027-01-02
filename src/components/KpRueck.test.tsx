@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { KpRueckDetails, KpRueckLink } from '../lib/incidents'
 import type { AttendanceState, Person } from '../types'
 import { KpRueckAssigned } from './KpRueckAssigned'
@@ -43,7 +43,7 @@ it('keeps the list without a connection, with its time, and «da» still works',
   expect(onMarkPresent).toHaveBeenCalled()
 })
 
-it('offers the contact, and «Eigene behalten» only where there is one to keep', () => {
+it('offers the contact, and «Eigene behalten» only where there is one to keep', async () => {
   const onAnswer = vi.fn(async () => undefined)
   const contact = { name: 'Probe Carla', phone: '000 000 00 00', conflict: false, at: '2026-12-01T19:05:00', rev: 'r' }
   const { rerender } = render(<KpRueckContactOffer contact={contact} filled={false} silent={false} onAnswer={onAnswer} />)
@@ -53,6 +53,11 @@ it('offers the contact, and «Eigene behalten» only where there is one to keep'
   rerender(<KpRueckContactOffer contact={{ ...contact, conflict: true }} filled silent={false} onAnswer={onAnswer} />)
   expect(screen.getByText('Eigene behalten')).toBeTruthy()
   expect(screen.getByText(/hier steht etwas anderes · 19:05/)).toBeTruthy()
+  rerender(<KpRueckContactOffer contact={{ ...contact, conflict: true }} filled={false} silent={false} onAnswer={onAnswer} />)
+  expect(screen.getByText(/hier gelöscht · 19:05/)).toBeTruthy()
+  await waitFor(() => expect(screen.getByText('Leer lassen')).toHaveProperty('disabled', false))
+  fireEvent.click(screen.getByText('Leer lassen'))
+  expect(onAnswer).toHaveBeenLastCalledWith(false)
   rerender(<KpRueckContactOffer contact={{ ...contact, name: '', phone: '' }} filled silent onAnswer={onAnswer} />)
   expect(screen.getByText('In KP Rück gelöscht')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Hier auch löschen' })).toBeTruthy()
