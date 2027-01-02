@@ -544,7 +544,7 @@ export function AnwesenheitView({
   /** person ids assigned to an active Trupp — locked against "Gegangen" until released */
   blockedIds: Set<string>
   /** record somebody who is not on the Mannschaftsliste — see useAttendanceActions · addGuest */
-  onAddGuest?: (name: string) => void
+  onAddGuest?: (name: string, note?: string, from?: { kpRueck?: string }) => void
   /** who KP Rück assigned, while the Einsatz is connected to its card (lib/useKpRueckDetails) */
   kpRueck?: { details: KpRueckDetails; link: KpRueckLink }
   /** a link reader does not get the name of somebody who was only planned (docs/roles-and-access.md):

@@ -20,7 +20,7 @@ export function KpRueckAssigned({ details, link, people, attendance, canEdit, on
   attendance: AttendanceState
   canEdit: boolean
   onMarkPresent: (p: Person) => void
-  onAddGuest?: (name: string) => void
+  onAddGuest?: (name: string, note?: string, from?: { kpRueck?: string }) => void
 }) {
   const K = appConfig.copy.kpRueck
   if (!details.people.length && !details.vehicles.length) return null
@@ -43,11 +43,11 @@ export function KpRueckAssigned({ details, link, people, attendance, canEdit, on
       <div className={s.anrBody}>
         {waiting.length > 0 && (
           <ul className={cx(s.anrList, link.silent && s.kprPale)}>
-            {waiting.map(({ name, person, nameOfMember }, index) => {
+            {waiting.map(({ name, person, nameOfMember, ref }, index) => {
               const label = fillTemplate(appConfig.copy.anrueckend.checkInLabel, { name })
-              const checkIn = person ? () => onMarkPresent(person) : !nameOfMember && onAddGuest ? () => onAddGuest(name) : undefined
+              const checkIn = person ? () => onMarkPresent(person) : !nameOfMember && onAddGuest ? () => onAddGuest(name, undefined, { kpRueck: ref }) : undefined
               return (
-                <li key={person?.id ?? `${name}:${index}`} className={s.anrRow}>
+                <li key={person?.id ?? (ref || `${name}:${index}`)} className={s.anrRow}>
                   <div className={s.anrWho}>
                     {person && <RankBadge rank={person.rank} />}
                     <span className={s.name}>{name}</span>

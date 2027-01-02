@@ -42,6 +42,8 @@ PHOTO_SECONDS = 60.0
 #: The ``upload_id`` of a photo from KP Rück: it is never said back.
 PHOTO_MARK = "rueck-"
 _photo_wait: dict[uuid.UUID, datetime] = {}
+#: A save whose newest edit is older than this was made without a connection.
+LATE = timedelta(minutes=1)
 
 Judged = dict[Shared, tuple[Track, Verdict]]
 
@@ -104,6 +106,16 @@ async def as_person(db: AsyncSession, name: str, attendance: dict[str, Any]) -> 
     return Person(name=name[:200], ids=ids.get(members[0], []) if ids else [])
 
 
+def _stays(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The blocks that began with an arrival. «Weiterer Block» splits a stay where the one before ends."""
+    return [
+        block
+        for before, block in zip([None, *blocks], blocks, strict=False)
+        if before is None
+        or ((left := time_of(before.get("to"))) and (came := time_of(block.get("from"))) and came > left)
+    ]
+
+
 async def _present(db: AsyncSession, attendance: dict[str, Any]) -> list[Person]:
     """Who is present now, a guest by name only, in the order of arrival."""
     here = {person: e for person, e in attendance.items() if isinstance(e, dict) and e.get("status") == "present"}
@@ -113,8 +125,8 @@ async def _present(db: AsyncSession, attendance: dict[str, Any]) -> list[Person]
         name = str(entry.get("displayNameSnapshot") or "").strip()
         if not name:
             continue
-        stays = entry.get("intervals")
-        stays = [stay for stay in stays if isinstance(stay, dict)] if isinstance(stays, list) else []
+        blocks = entry.get("intervals")
+        stays = _stays([block for block in blocks if isinstance(block, dict)] if isinstance(blocks, list) else [])
         since = (time_of(stays[-1].get("from")) if stays else None) or time_of(entry.get("checkedInAt"))
         member = _uuid(person)
         people.append(
@@ -145,20 +157,16 @@ async def report_meta(db: AsyncSession, incident_id: uuid.UUID) -> dict[str, Any
     return meta if isinstance(meta, dict) else {}
 
 
-def follow(link: KpRueckLink, inc: Incident, meta: dict[str, Any], now: datetime) -> Judged:
+def follow(link: KpRueckLink, inc: Incident, meta: dict[str, Any], at: datetime | None) -> Judged:
     """Look at both apps' values: what changed here gets its mark, and each is judged. ``link`` is locked.
+    ``at``: when a change that is found now was made, None when nobody knows.
     Called before a new state of KP Rück is taken and after it, so a change here knows what it knew."""
     theirs = state_of(link)
     before = {field: Track.model_validate(track) for field, track in (link.tracks or {}).items()}
     found: Judged = {}
     mine: dict[Shared, Address | Contact] = {"address": _address(inc) or Address(address=""), "contact": _contact(meta)}
     for field, value in mine.items():
-        there = getattr(theirs, field) if theirs else None
-        track = live_link.look(
-            before.get(field), value, there, version=link.out_version + 1, have=link.in_version, now=now
-        )
-        verdict = live_link.judge(track, there)
-        found[field] = live_link.settle(track, verdict, link.in_version), verdict
+        found[field] = live_link.follow(before.get(field), value, getattr(theirs, field) if theirs else None, at)
     _keep(link, {field: track for field, (track, _verdict) in found.items()})
     return found
 
@@ -169,15 +177,15 @@ def _keep(link: KpRueckLink, tracks: dict[Shared, Track]) -> None:
         link.tracks = kept
 
 
-def lose(link: KpRueckLink) -> None:
-    """KP Rück holds something else than this app said: a backup was restored here."""
-    _keep(
-        link,
-        {
-            field: live_link.lose(Track.model_validate(track), link.out_version + 1)
-            for field, track in (link.tracks or {}).items()
-        },
-    )
+async def saved_late(db: AsyncSession, inc: Incident, workspace: dict[str, Any], edited_at: datetime | None) -> None:
+    """A device saved what it typed without a connection: a contact in it was typed earlier, and nobody knows
+    when. ``inc`` is locked."""
+    if not enabled() or edited_at is None or datetime.now(UTC) - aware(edited_at) < LATE:
+        return
+    link = await db.get(KpRueckLink, inc.id, with_for_update=True, populate_existing=True)
+    if link is not None:
+        meta = workspace.get("reportMeta")
+        follow(link, inc, meta if isinstance(meta, dict) else {}, None)
 
 
 async def out_fields(
@@ -195,8 +203,10 @@ async def out_fields(
 
 
 def _rev(track: Track, theirs: Address | Contact) -> str:
-    """Names one question: both values as they were shown."""
-    return hashlib.sha256(f"{track.value.model_dump_json()}{theirs.model_dump_json()}".encode()).hexdigest()[:16]
+    """Names what was shown: both values, and whether it was still a question. So a late answer to one that was
+    decided meanwhile is refused."""
+    both = "".join(value.model_dump_json(exclude={"mark"}) for value in (track.value, theirs))
+    return hashlib.sha256(f"{both}{live_link.judge(track.value, theirs) == 'apart'}".encode()).hexdigest()[:16]
 
 
 # ---------------------------------------------------------------- the devices
@@ -225,23 +235,24 @@ async def details(db: AsyncSession, inc: Incident) -> KpRueckDetails | None:
         vehicles=state.vehicles or [],
         photos=sorted(
             (
-                KpRueckPhoto(id=photo.id, at=taken.get(source) or aware(photo.created_at))
+                KpRueckPhoto(id=photo.id, at=taken.get(source))
                 for photo, source in await _rueck_photos(db, inc.id, used=False)
             ),
-            key=lambda photo: photo.at,
+            key=lambda photo: photo.at or datetime.max.replace(tzinfo=UTC),
         ),
     )
     track, verdict = judged["contact"]
-    if (contact := state.contact) and verdict in ("theirs", "both"):
+    if (contact := state.contact) and verdict in ("theirs", "both", "apart"):
         shown.contact = KpRueckContact(
             name=contact.name,
             phone=contact.phone,
             conflict=verdict == "both",
+            ask=verdict != "apart",
             at=contact.mark.when,
             rev=_rev(track, contact),
         )
     elif track.taken_at:
-        shown.contact_from_rueck_at = track.value.mark.when or track.taken_at
+        shown.contact_from_rueck, shown.contact_from_rueck_at = True, track.value.mark.when
     track, verdict = judged["address"]
     if state.address and verdict in ("theirs", "both", "apart") and not handover_pending(inc):
         there = state.address
@@ -268,7 +279,9 @@ async def _assigned(db: AsyncSession, people: list[Person]) -> list[KpRueckAssig
     shown = []
     for person in people:
         fits = {members[one] for one in person.ids if one in members}
-        shown.append(KpRueckAssigned(name=person.name, personnel_id=fits.pop() if len(fits) == 1 else None))
+        shown.append(
+            KpRueckAssigned(name=person.name, ref=person.ref, personnel_id=fits.pop() if len(fits) == 1 else None)
+        )
     return shown
 
 
@@ -284,12 +297,14 @@ async def answer(
     link, state, judged = looked
     track, verdict = judged[field]
     there = state.address if field == "address" else state.contact
-    if there is None or verdict not in ("theirs", "both") or _rev(track, there) != rev:
+    # Kept apart, each app keeps its own: only «Übernehmen» is left to say.
+    open_to = ("theirs", "both", "apart") if take else ("theirs", "both")
+    if there is None or verdict not in open_to or _rev(track, there) != rev:
         return False
     if not take:
-        track = live_link.keep(track, version=link.out_version + 1, have=link.in_version)
+        track = live_link.keep(track, there)
     else:
-        track = live_link.take(there, link.in_version, now)
+        track = live_link.take(track, there, now)
         if isinstance(there, Address):
             await _take_address(db, inc, there, user_id)
         else:
@@ -371,9 +386,10 @@ async def _own_photos(db: AsyncSession, incident_id: uuid.UUID) -> list[Photo]:
                 at.setdefault(photo, time_of(row.get("at")))
     attachments = await db.scalar(select(Incident.map_workspace_json["attachments"]).where(Incident.id == incident_id))
     if isinstance(attachments, list):
-        for name in beilage_ids({"attachments": attachments}):
-            if (photo := _uuid(name)) is not None:
-                at.setdefault(photo, None)
+        for one in attachments:
+            for name in beilage_ids({"attachments": [one]}):
+                if (photo := _uuid(name)) is not None:
+                    at.setdefault(photo, time_of(one.get("at")))
     if not at:
         return []
     found = await db.scalars(
@@ -386,7 +402,7 @@ async def _own_photos(db: AsyncSession, incident_id: uuid.UUID) -> list[Photo]:
         )
         .order_by(Media.created_at, Media.id)
     )
-    return [Photo(id=photo.id, at=at[photo.id] or aware(photo.created_at)) for photo in found]
+    return [Photo(id=photo.id, at=at[photo.id]) for photo in found]
 
 
 async def _rueck_photos(

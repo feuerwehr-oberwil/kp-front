@@ -12,6 +12,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } 
 import { Icon } from '../lib/icons'
 import { Button, IconButton } from './Button'
 import { ListCard, ListRow } from './ListRow'
+import { KpRueckAddressLine } from './KpRueckAddressLine'
 import { KpRueckContactOffer } from './KpRueckContactOffer'
 import type { useKpRueckDetails } from '../lib/useKpRueckDetails'
 import { TickRow } from './TickRow'
@@ -1678,7 +1679,8 @@ export function ReportPreflight({
                 <div><dt>{P.ort}</dt><dd>
                   {incident.address || <MissingFact />}
                   {kpRueck?.details?.address && !kpRueck.details.address.ask && (
-                    <small className="ip-hint">{fillTemplate(K.addressDiffers, { there: kpRueck.details.address.address })}</small>
+                    <KpRueckAddressLine address={kpRueck.details.address} silent={kpRueckSilent} canEdit={canEdit}
+                      onAnswer={(take) => kpRueck.answer('address', take)} />
                   )}
                 </dd></div>
                 {/* The gateway hands us one field holding four different things (see
@@ -1793,8 +1795,9 @@ export function ReportPreflight({
                 onNone={(on) => persist(on
                   ? { kontaktperson: undefined, kontaktpersonTelefon: undefined, kontaktpersonNone: true }
                   : { kontaktpersonNone: undefined })} />
-              {kpRueck?.details?.contact_from_rueck_at && (
-                <p className="ip-hint">{fillTemplate(K.takenAt, { t: formatTime(new Date(kpRueck.details.contact_from_rueck_at)) })}</p>
+              {kpRueck?.details?.contact_from_rueck && (
+                <p className="ip-hint">{kpRueck.details.contact_from_rueck_at
+                  ? fillTemplate(K.takenAt, { t: formatTime(new Date(kpRueck.details.contact_from_rueck_at)) }) : K.from}</p>
               )}
               {/* who caused it — the bill goes to them (owner, 25.11.2026). It came back after the
                   Eigentümer/Ursache/Verursacher trio was retired on 18.07.: the same row as the
@@ -2482,7 +2485,7 @@ export function ReportPreflight({
                         key={photo.id}
                         lead={<img className="report-att-journal-thumb" src={thumbUrl(`/api/media/${photo.id}`)} alt="" loading="lazy" decoding="async" />}
                         title={K.photoRow}
-                        sub={[fillTemplate(K.photoAt, { t: formatTime(new Date(photo.at)) }), canEdit && K.photoTake].filter(Boolean).join(' · ')}
+                        sub={[photo.at && fillTemplate(K.photoAt, { t: formatTime(new Date(photo.at)) }), canEdit && K.photoTake].filter(Boolean).join(' · ')}
                         chevron={false}
                         onClick={canEdit ? () => void kpRueck?.takePhoto(photo.id).catch(() => toast(K.photoGone, { icon: 'warn', tone: 'fail' })) : undefined}
                       />

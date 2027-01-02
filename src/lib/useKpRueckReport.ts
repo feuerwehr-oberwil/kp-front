@@ -5,9 +5,9 @@ import { noteKpRueckDerived, type KpRueckLink } from './incidents'
 const SETTLE_MS = 2000
 const RETRY_MS = 30_000
 
-/** Tells the server what only a device can derive for KP Rück while the Einsatz is connected: how
- *  many details the Rapport misses, and the Einsatzleiter drawn on the Karte. Said once at the
- *  start and then only when THIS device's own values change, so two devices that count differently
+/** Tells the server what only a device can derive for KP Rück: how many details the Rapport misses, and
+ *  the Einsatzleiter drawn on the Karte. Also before the two are connected, for nobody may have the
+ *  Einsatz open when they are. Said once at the start and then only when THIS device's own values change, so two devices that count differently
  *  do not take turns. A failed try goes again after RETRY_MS. */
 export function useKpRueckReport({ id, link, enabled, open, leader }: {
   id: string
@@ -20,7 +20,10 @@ export function useKpRueckReport({ id, link, enabled, open, leader }: {
   const said = useRef('')
   const on = enabled && !!link && link.status !== 'released'
   useEffect(() => {
-    if (!on) return
+    if (!on) {
+      said.current = '' // the server forgets it, as with an Übung
+      return
+    }
     const now = JSON.stringify([id, open, leader || null])
     if (said.current === now) return
     let replaced = false

@@ -1034,6 +1034,7 @@ async def patch_incident(
             payload={"exercise": data["is_exercise"]},
         )
         await kp_rueck_send.enqueue(db, inc)
+        await kp_rueck_link.no_link_here(db, inc.id, inc.is_exercise)
     if "report_done_at" in data and data["report_done_at"] != report_done_before:
         await audit.append_event(
             db,
@@ -1377,6 +1378,6 @@ async def delete_incident(
     # any Übung, the admin's door included (Sol r1 S4): an alarm attached to a drill is not the drill
     if inc.is_exercise:
         await _release_attached_alarms(db, inc)
-    await kp_rueck_link.gone(db, inc.id)
+    await kp_rueck_link.no_link_here(db, inc.id)
     await db.delete(inc)
     await db.flush()

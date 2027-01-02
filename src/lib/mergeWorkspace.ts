@@ -298,6 +298,7 @@ const ATTENDANCE_UNITS: readonly FieldUnit[] = [
   // bookkeeping: where the entry was last written, and the name as it stood then
   { keys: ['source'], quiet: true },
   { keys: ['displayNameSnapshot'], quiet: true },
+  { keys: ['kpRueck'], quiet: true },
 ]
 
 /**

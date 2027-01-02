@@ -1,9 +1,8 @@
-import { useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { shortAddress } from '../lib/deploymentConfig'
 import { fillTemplate, formatTime } from '../lib/format'
 import type { KpRueckDetails } from '../lib/incidents'
-import { toast } from '../lib/ui'
+import { useKpRueckAnswer } from '../lib/useKpRueckAnswer'
 import { useMeldung } from '../lib/useMeldung'
 
 /** «KP Rück meldet eine andere Adresse», or the same one with the pin somewhere else: both and one tap. Nothing changes before it, and
@@ -15,17 +14,7 @@ export function KpRueckAddressMeldung({ id, own, offer, onAnswer }: {
   onAnswer: (take: boolean) => Promise<void>
 }) {
   const K = appConfig.copy.kpRueck
-  const [busy, setBusy] = useState(false)
-  const answer = async (take: boolean) => {
-    setBusy(true)
-    try {
-      await onAnswer(take)
-    } catch {
-      toast(K.failed, { icon: 'warn', tone: 'fail' })
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { busy, answer } = useKpRueckAnswer(onAnswer)
   const here = shortAddress(own) ?? appConfig.copy.intake.addressUnknown
   const at = offer.at ? formatTime(new Date(offer.at)) : ''
   const moved = offer.moved_m != null

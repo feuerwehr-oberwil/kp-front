@@ -31,16 +31,17 @@ NOW = "2026-12-01T19:10:00+00:00"
 EARLIER = "2026-12-01T18:00:00+00:00"
 
 
-def _mark(at: int = 0, after: int = 0, **more) -> dict:
-    return {"at": at, "after": after, "when": NOW, **more}
+def _mark(*edits: str, **more) -> dict:
+    """Of a value of KP Rück that knows these edits."""
+    return {"edits": sorted(edits), "when": NOW, **more}
 
 
-def _anna(at: int = 1, after: int = 0, **more) -> dict:
-    return {"name": "Muster Anna", "phone": "061 111 11 11", "mark": _mark(at, after, **more)}
+def _anna(*edits: str) -> dict:
+    return {"name": "Muster Anna", "phone": "061 111 11 11", "mark": _mark(*(edits or ("r1",)))}
 
 
-def _there(address: str = ADDRESS, at: int = 1, after: int = 0, lat: float | None = 47.5, lng: float | None = 7.5):
-    return {"address": address, "lat": lat, "lng": lng, "mark": _mark(at, after)}
+def _there(address: str = ADDRESS, *edits: str, lat: float | None = 47.5, lng: float | None = 7.5) -> dict:
+    return {"address": address, "lat": lat, "lng": lng, "mark": _mark(*(edits or ("r1",)))}
 
 
 def _jpeg() -> bytes:
@@ -95,7 +96,7 @@ async def test_it_says_address_contact_and_who_is_present(signed_in, db_session,
                 "status": "present",
                 "displayNameSnapshot": "Muster Anna",
                 "checkedInAt": EARLIER,
-                "intervals": [{"from": EARLIER, "to": NOW}, {"from": NOW}],
+                "intervals": [{"from": "2026-12-01T17:00:00+00:00", "to": EARLIER}, {"from": NOW}],
             },
             "gast-1": {"status": "present", "displayNameSnapshot": "Gast Gerda"},
             "gast-2": {"status": "left", "displayNameSnapshot": "Weg Walter"},
@@ -105,9 +106,23 @@ async def test_it_says_address_contact_and_who_is_present(signed_in, db_session,
     said = rueck.got[-1].state
     assert said and said.address and said.contact and said.people
     assert (said.address.address, said.contact.name, said.contact.phone) == (ADDRESS, "Probe Carla", "061 333 33 33")
-    assert said.contact.mark.at == rueck.got[-1].version and said.contact.mark.after == 1
+    assert len(said.contact.mark.edits) == 1 and said.contact.mark.when
     assert [(p.name, p.ids, p.stay) for p in said.people] == [("Muster Anna", ["divera:7"], 2), ("Gast Gerda", [], 1)]
     assert said.people[0].since and said.people[0].since.isoformat() == NOW
+
+
+async def test_a_split_or_corrected_stay_is_no_new_arrival(signed_in, db_session, rueck):  # noqa: F811
+    """«Weiterer Block» closes one block and opens the next at the same moment."""
+    inc = await _connected(signed_in, db_session, rueck)
+    first = "2026-12-01T17:00:00+00:00"
+    for tick, blocks, stay in (
+        (3, [{"from": first, "to": EARLIER}, {"from": EARLIER}], 1),
+        (6, [{"from": first, "to": EARLIER}, {"from": EARLIER, "to": NOW}, {"from": "2026-12-01T19:30:00Z"}], 2),
+    ):
+        guest = {"status": "present", "displayNameSnapshot": "Gast Gerda", "intervals": blocks}
+        await _write(db_session, inc, attendance={"gast-1": guest})
+        await rueck.tick(tick)
+        assert [person.stay for person in rueck.got[-1].state.people] == [stay]
 
 
 async def test_a_guest_with_a_members_name_is_not_the_member(signed_in, db_session, rueck):  # noqa: F811
@@ -123,13 +138,13 @@ async def test_a_guest_with_a_members_name_is_not_the_member(signed_in, db_sessi
 
 async def test_who_is_assigned_is_shown_by_id_and_not_present(signed_in, db_session, rueck):  # noqa: F811
     anna = await _member(db_session, "Muster Anna", "7")
-    people = [{"name": "A. Muster", "ids": ["divera:7"]}, {"name": "Muster Anna"}, {"name": "Neu Nora"}]
+    people = [{"name": "A. Muster", "ids": ["divera:7"], "ref": "p7"}, {"name": "Muster Anna"}, {"name": "Neu Nora"}]
     inc = await _connected(signed_in, db_session, rueck, people=people, vehicles=["TLF"])
     seen = await _details(signed_in, inc)
     assert seen["people"] == [
-        {"name": "A. Muster", "personnel_id": str(anna.id)},
-        {"name": "Muster Anna", "personnel_id": None},
-        {"name": "Neu Nora", "personnel_id": None},
+        {"name": "A. Muster", "personnel_id": str(anna.id), "ref": "p7"},
+        {"name": "Muster Anna", "personnel_id": None, "ref": ""},
+        {"name": "Neu Nora", "personnel_id": None, "ref": ""},
     ]
     assert seen["vehicles"] == ["TLF"]
     await rueck.tick(3)
@@ -147,7 +162,7 @@ async def test_a_contact_waits_for_the_tap_and_enters_the_rapport_with_it(signed
     assert seen["contact"] is None and seen["contact_from_rueck_at"][:16] == NOW[:16]
     await rueck.tick(3)
     said = rueck.got[-1].state
-    assert said and said.contact and (said.contact.mark.at, said.contact.mark.after) == (0, 1), "taken, not typed"
+    assert said and said.contact and said.contact.mark.edits == ["r1"], "taken, not typed"
 
 
 async def test_a_contact_changed_in_both_is_a_question_and_the_first_answer_counts(signed_in, db_session, rueck):  # noqa: F811
@@ -167,16 +182,18 @@ async def test_a_contact_changed_in_both_is_a_question_and_the_first_answer_coun
         if kept
         else {"kontaktperson": "Muster Anna", "kontaktpersonTelefon": "061 111 11 11", "summary": "Keller"}
     )
-    assert (await _details(signed_in, inc))["contact"] is None
+    shown = (await _details(signed_in, inc))["contact"]
+    assert not shown["ask"] if kept else shown is None
     await rueck.tick(3)
     said = rueck.got[-1].state
-    assert said and said.contact and said.contact.mark.kept is kept
+    assert said and said.contact and said.contact.mark.kept == (["r1"] if kept else None)
+    assert len(said.contact.mark.edits) == (1 if kept else 3), "the taken one knows both, and the answer"
 
 
 async def test_a_contact_cleared_in_kp_rueck_is_offered_as_cleared(signed_in, db_session, rueck):  # noqa: F811
     inc = await _connected(signed_in, db_session, rueck, contact=_anna())
     assert await _answer(signed_in, inc, "contact", True) == 204
-    await _say(signed_in, _from_rueck(inc, 2, state={"contact": {"mark": _mark(2, 1)}}))
+    await _say(signed_in, _from_rueck(inc, 2, state={"contact": {"mark": _mark("r1", "r2")}}))
     offer = (await _details(signed_in, inc))["contact"]
     assert (offer["name"], offer["phone"], offer["conflict"]) == ("", "", False)
     assert await _answer(signed_in, inc, "contact", True) == 204
@@ -189,9 +206,9 @@ async def test_cleared_or_none_here_is_said_and_against_a_change_it_is_a_questio
     await _write(db_session, inc, reportMeta={"kontaktpersonNone": True})
     await rueck.tick(3)
     said = rueck.got[-1].state
-    assert said and said.contact and said.contact.none and said.contact.mark.at == rueck.got[-1].version
+    assert said and said.contact and said.contact.none and len(said.contact.mark.edits) == 2
     assert (await _details(signed_in, inc))["contact"] is None
-    beat = {"name": "Beispiel Beat", "mark": _mark(2, rueck.got[-1].version - 1)}
+    beat = {"name": "Beispiel Beat", "mark": _mark("r1", "r2")}
     await _say(signed_in, _from_rueck(inc, 2, state={"contact": beat}))
     assert (await _details(signed_in, inc))["contact"]["conflict"]
 
@@ -200,12 +217,12 @@ async def test_an_own_value_that_comes_back_is_no_news(signed_in, db_session, ru
     inc = await _connected(signed_in, db_session, rueck)
     await _write(db_session, inc, reportMeta={"kontaktperson": "Probe Carla"})
     await rueck.tick(3)
-    first = rueck.got[-1].version
+    (first,) = rueck.got[-1].state.contact.mark.edits
     await _write(db_session, inc, reportMeta={"kontaktperson": "Probe Dora"})
-    echo = {"name": "Probe Carla", "mark": _mark(0, first)}
+    echo = {"name": "Probe Carla", "mark": _mark(first)}
     await _say(signed_in, _from_rueck(inc, 2, state={"contact": echo}))
     assert (await _details(signed_in, inc))["contact"] is None
-    typed = {"name": "Probe Carla", "mark": _mark(3, first)}
+    typed = {"name": "Probe Carla", "mark": _mark(first, "r3")}
     await _say(signed_in, _from_rueck(inc, 3, state={"contact": typed}))
     assert (await _details(signed_in, inc))["contact"]["conflict"], "typed there, without knowing of Dora"
 
@@ -218,8 +235,11 @@ async def test_after_a_restored_backup_another_value_there_is_a_question(signed_
     rueck.holds = None
     await rueck.tick(6)
     said = rueck.got[-1].state
-    assert said and said.contact and said.contact.mark.lost and rueck.got[-1].version > 40
-    await _say(signed_in, _from_rueck(inc, 2, state={"contact": {"name": "Probe Dora", "mark": _mark(0, 40)}}))
+    assert said and said.contact and rueck.got[-1].version > 40
+    await _say(
+        signed_in,
+        _from_rueck(inc, 2, state={"contact": {"name": "Probe Dora", "mark": _mark("typed in the lost weeks")}}),
+    )
     assert (await _details(signed_in, inc))["contact"]["conflict"]
 
 
@@ -227,7 +247,7 @@ async def test_after_a_restored_backup_another_value_there_is_a_question(signed_
 async def test_another_address_is_a_question(signed_in, db_session, rueck, take):  # noqa: F811
     inc = await _connected(signed_in, db_session, rueck)
     assert (await _details(signed_in, inc))["address"] is None
-    there = _there("Teststrasse 21, 9999 Musterdorf", 2, 1, lat=47.51, lng=7.51)
+    there = _there("Teststrasse 21, 9999 Musterdorf", "r1", "r2", lat=47.51, lng=7.51)
     await _say(signed_in, _from_rueck(inc, 2, state={"address": there}))
     asked = (await _details(signed_in, inc))["address"]
     assert asked["ask"] and asked["address"] == there["address"] and asked["moved_m"] is None
@@ -249,12 +269,12 @@ async def test_another_address_is_a_question(signed_in, db_session, rueck, take)
 
 async def test_a_moved_pin_is_a_question_and_it_shows_the_newest_position(signed_in, db_session, rueck):  # noqa: F811
     inc = await _connected(signed_in, db_session, rueck)
-    await _say(signed_in, _from_rueck(inc, 2, state={"address": _there(at=2, after=1, lat=47.5001)}))
+    await _say(signed_in, _from_rueck(inc, 2, state={"address": _there(ADDRESS, "r1", "r2", lat=47.5001)}))
     assert (await _details(signed_in, inc))["address"] is None, "11 m are the same place"
-    await _say(signed_in, _from_rueck(inc, 3, state={"address": _there(at=3, after=1, lat=47.501)}))
+    await _say(signed_in, _from_rueck(inc, 3, state={"address": _there(ADDRESS, "r1", "r3", lat=47.501)}))
     asked = (await _details(signed_in, inc))["address"]
     assert asked["ask"] and asked["moved_m"] == 111
-    await _say(signed_in, _from_rueck(inc, 4, state={"address": _there(at=4, after=1, lat=47.502)}))
+    await _say(signed_in, _from_rueck(inc, 4, state={"address": _there(ADDRESS, "r1", "r4", lat=47.502)}))
     assert await _answer(signed_in, inc, "address", True, rev=asked["rev"]) == 409
     assert await _answer(signed_in, inc, "address", True) == 204
     row = await db_session.get(Incident, uuid.UUID(inc), populate_existing=True)
@@ -267,12 +287,37 @@ async def test_an_address_kept_in_kp_rueck_is_shown_as_different(signed_in, db_s
     assert r.status_code == 200, r.text
     assert (await _details(signed_in, inc))["address"] is None, "only this app changed it"
     await rueck.tick(3)
-    kept = _there(at=2, after=rueck.got[-1].version)
-    kept["mark"]["kept"] = True
+    kept = _there()
+    kept["mark"]["kept"] = rueck.got[-1].state.address.mark.edits
     await _say(signed_in, _from_rueck(inc, 2, state={"address": kept}))
     for _ in range(2):
         shown = (await _details(signed_in, inc))["address"]
         assert shown["address"] == ADDRESS and not shown["ask"]
+    assert await _answer(signed_in, inc, "address", False) == 409, "nothing is left to keep"
+    assert await _answer(signed_in, inc, "address", True) == 204
+    assert (await _details(signed_in, inc))["address"] is None
+    row = await db_session.get(Incident, uuid.UUID(inc), populate_existing=True)
+    assert row.address == ADDRESS
+
+
+async def test_an_address_removed_here_is_offered_again(signed_in, db_session, rueck):  # noqa: F811
+    inc = await _connected(signed_in, db_session, rueck)
+    await _details(signed_in, inc)
+    r = await signed_in.patch(f"/api/incidents/{inc}", json={"address": None, "lat": None, "lng": None})
+    assert r.status_code == 200, r.text
+    assert (await _details(signed_in, inc))["address"]["ask"]
+
+
+async def test_a_contact_typed_without_a_connection_says_no_time(signed_in, db_session, rueck):  # noqa: F811
+    inc = await _connected(signed_in, db_session, rueck)
+    for name, edited_at, known in (("Probe Carla", EARLIER, False), ("Probe Dora", None, True)):
+        rev = (await signed_in.get(f"/api/incidents/{inc}/workspace")).json()["workspace_rev"]
+        body = {"workspace": {"reportMeta": {"kontaktperson": name}}, "base_rev": rev, "edited_at": edited_at}
+        r = await signed_in.put(f"/api/incidents/{inc}/workspace", json=body)
+        assert r.status_code == 200, r.text
+        await rueck.tick(3 if known else 6)
+        said = rueck.got[-1].state.contact
+        assert said.name == name and bool(said.mark.when) is known
 
 
 def _serve(rueck: Rueck, asked: list[str]) -> None:  # noqa: F811
@@ -297,6 +342,7 @@ async def test_a_photo_comes_once_and_stays_only_when_it_is_used(signed_in, db_s
     await _photos(rueck)
     shown = (await _details(signed_in, inc))["photos"]
     assert len(shown) == 2 and shown[0]["at"][:16] == EARLIER[:16], "when it was taken, not when it came"
+    assert shown[1]["at"] is None, "nobody knows"
     assert set(asked) == {f"/api/alarms/link/{CARD}/photos/{photo}" for photo in (used, unused)}
     media = str(await db_session.scalar(select(Media.id).where(Media.upload_id == f"rueck-{used}")))
 

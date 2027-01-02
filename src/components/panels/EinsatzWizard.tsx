@@ -753,7 +753,7 @@ export function EinsatzWizard({ edit, kpRueckLink, nearCoord, onClose, onCreated
       )}
       {textReady && <AlarmNew field={alarmNew('text')} value={text} onTake={(v) => { textTouched.current = true; setText(v) }} />}
 
-      {edit && kpRueckLink && <KpRueckLine id={edit.id} link={kpRueckLink} />}
+      {edit && kpRueckLink && kpRueckLink.status !== 'asking' && <KpRueckLine id={edit.id} link={kpRueckLink} />}
 
       {demoBlocked && <p ref={demoRef} className="ip-demo-block"><Icon id="info" /> {ix.demoBlocked}</p>}
     </Modal>

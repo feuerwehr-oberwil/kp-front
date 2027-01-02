@@ -28,6 +28,19 @@ it('says its values once, and again only when its own values change', async () =
   expect(note).toHaveBeenLastCalledWith('i1', { report_open: 2, leader: 'Muster Anna' })
 })
 
+it('says its values before the two are connected, and again after it was no Einsatz for KP Rück', async () => {
+  const { next } = start({ link: { ...link(), status: 'asking' }, leader: 'Muster Anna' })
+  await settle()
+  expect(note.mock.calls).toEqual([['i1', { report_open: 3, leader: 'Muster Anna' }]])
+  next({ leader: 'Muster Anna' })
+  await settle()
+  expect(note).toHaveBeenCalledTimes(1)
+  next({ link: null, leader: 'Muster Anna' })
+  next({ link: { ...link(), status: 'asking' }, leader: 'Muster Anna' })
+  await settle()
+  expect(note).toHaveBeenCalledTimes(2)
+})
+
 it('tries again on its own', async () => {
   note.mockRejectedValueOnce(new Error('offline'))
   start()

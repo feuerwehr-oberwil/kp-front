@@ -5582,6 +5582,8 @@ export interface components {
         };
         /** Answer */
         Answer: {
+            /** Steps */
+            steps?: string[];
             /**
              * Status
              * @enum {string}
@@ -5601,21 +5603,6 @@ export interface components {
              * @default
              */
             digest?: string;
-            /**
-             * Turn
-             * @default 0
-             */
-            turn?: number;
-            /**
-             * Released
-             * @default false
-             */
-            released?: boolean;
-            /**
-             * Withdrawn
-             * @default false
-             */
-            withdrawn?: boolean;
         };
         /** Assignment */
         Assignment: {
@@ -6630,33 +6617,17 @@ export interface components {
         };
         /** Envelope */
         Envelope: {
+            /** Steps */
+            steps?: string[];
             /**
              * Sender
              * @enum {string}
              */
             sender: "kp-front" | "kp-rueck";
-            /**
-             * Incident
-             * Format: uuid
-             */
-            incident: string;
+            /** Incident */
+            incident: string | null;
             /** Peer */
             peer?: string | null;
-            /**
-             * Turn
-             * @default 0
-             */
-            turn?: number;
-            /**
-             * Released
-             * @default false
-             */
-            released?: boolean;
-            /**
-             * Withdrawn
-             * @default false
-             */
-            withdrawn?: boolean;
             /**
              * Version
              * @default 0
@@ -7597,6 +7568,11 @@ export interface components {
             name: string;
             /** Personnel Id */
             personnel_id?: string | null;
+            /**
+             * Ref
+             * @default
+             */
+            ref?: string;
         };
         /** KpRueckContact */
         KpRueckContact: {
@@ -7615,6 +7591,11 @@ export interface components {
              * @default false
              */
             conflict?: boolean;
+            /**
+             * Ask
+             * @default true
+             */
+            ask?: boolean;
             /** At */
             at?: string | null;
             /** Rev */
@@ -7632,6 +7613,11 @@ export interface components {
             /** Photos */
             photos?: components["schemas"]["KpRueckPhoto"][];
             contact?: components["schemas"]["KpRueckContact"] | null;
+            /**
+             * Contact From Rueck
+             * @default false
+             */
+            contact_from_rueck?: boolean;
             /** Contact From Rueck At */
             contact_from_rueck_at?: string | null;
             address?: components["schemas"]["KpRueckAddress"] | null;
@@ -7663,7 +7649,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "linked" | "paused" | "released";
+            status: "asking" | "linked" | "paused" | "released";
             /** Number */
             number?: number | null;
             /** As Of */
@@ -7686,11 +7672,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /**
-             * At
-             * Format: date-time
-             */
-            at: string;
+            /** At */
+            at?: string | null;
         };
         /** LinkTokenIn */
         LinkTokenIn: {
@@ -7824,30 +7807,14 @@ export interface components {
         };
         /**
          * Mark
-         * @description How an app came to its value of something both may write. It counts in versions of the two
-         *     states, so the clocks are never compared.
+         * @description Which edits of something both may write a value knows, in either app. Ids and no counters: an app
+         *     that was restored from a backup, and typed in since, does not seem to know what it lost.
          */
         Mark: {
-            /**
-             * At
-             * @default 0
-             */
-            at?: number;
-            /**
-             * After
-             * @default 0
-             */
-            after?: number;
-            /**
-             * Kept
-             * @default false
-             */
-            kept?: boolean;
-            /**
-             * Lost
-             * @default false
-             */
-            lost?: boolean;
+            /** Edits */
+            edits?: string[];
+            /** Kept */
+            kept?: string[] | null;
             /** When */
             when?: string | null;
         };
@@ -9365,6 +9332,11 @@ export interface components {
              * @default 1
              */
             stay?: number;
+            /**
+             * Ref
+             * @default
+             */
+            ref?: string;
         };
         /**
          * PersonnelCreate

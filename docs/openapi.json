@@ -18942,6 +18942,14 @@
       },
       "Answer": {
         "properties": {
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Steps"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -18985,21 +18993,6 @@
             "type": "string",
             "title": "Digest",
             "default": ""
-          },
-          "turn": {
-            "type": "integer",
-            "title": "Turn",
-            "default": 0
-          },
-          "released": {
-            "type": "boolean",
-            "title": "Released",
-            "default": false
-          },
-          "withdrawn": {
-            "type": "boolean",
-            "title": "Withdrawn",
-            "default": false
           }
         },
         "type": "object",
@@ -21652,6 +21645,14 @@
       },
       "Envelope": {
         "properties": {
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Steps"
+          },
           "sender": {
             "type": "string",
             "enum": [
@@ -21661,8 +21662,15 @@
             "title": "Sender"
           },
           "incident": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Incident"
           },
           "peer": {
@@ -21676,22 +21684,6 @@
               }
             ],
             "title": "Peer"
-          },
-          "turn": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Turn",
-            "default": 0
-          },
-          "released": {
-            "type": "boolean",
-            "title": "Released",
-            "default": false
-          },
-          "withdrawn": {
-            "type": "boolean",
-            "title": "Withdrawn",
-            "default": false
           },
           "version": {
             "type": "integer",
@@ -24196,6 +24188,11 @@
               }
             ],
             "title": "Personnel Id"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref",
+            "default": ""
           }
         },
         "type": "object",
@@ -24221,6 +24218,11 @@
             "type": "boolean",
             "title": "Conflict",
             "default": false
+          },
+          "ask": {
+            "type": "boolean",
+            "title": "Ask",
+            "default": true
           },
           "at": {
             "anyOf": [
@@ -24277,6 +24279,11 @@
                 "type": "null"
               }
             ]
+          },
+          "contact_from_rueck": {
+            "type": "boolean",
+            "title": "Contact From Rueck",
+            "default": false
           },
           "contact_from_rueck_at": {
             "anyOf": [
@@ -24352,6 +24359,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "asking",
               "linked",
               "paused",
               "released"
@@ -24413,15 +24421,21 @@
             "title": "Id"
           },
           "at": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "At"
           }
         },
         "type": "object",
         "required": [
-          "id",
-          "at"
+          "id"
         ],
         "title": "KpRueckPhoto",
         "description": "A photo from KP Rück that is in no Verlauf row yet (`/api/media/{id}`)."
@@ -24732,27 +24746,26 @@
       },
       "Mark": {
         "properties": {
-          "at": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "At",
-            "default": 0
-          },
-          "after": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "After",
-            "default": 0
+          "edits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Edits"
           },
           "kept": {
-            "type": "boolean",
-            "title": "Kept",
-            "default": false
-          },
-          "lost": {
-            "type": "boolean",
-            "title": "Lost",
-            "default": false
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept"
           },
           "when": {
             "anyOf": [
@@ -24769,7 +24782,7 @@
         },
         "type": "object",
         "title": "Mark",
-        "description": "How an app came to its value of something both may write. It counts in versions of the two\nstates, so the clocks are never compared."
+        "description": "Which edits of something both may write a value knows, in either app. Ids and no counters: an app\nthat was restored from a backup, and typed in since, does not seem to know what it lost."
       },
       "MilestoneGroup": {
         "properties": {
@@ -28842,6 +28855,12 @@
             "minimum": 0.0,
             "title": "Stay",
             "default": 1
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Ref",
+            "default": ""
           }
         },
         "type": "object",

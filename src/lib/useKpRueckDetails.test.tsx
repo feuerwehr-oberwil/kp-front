@@ -9,7 +9,7 @@ vi.mock('./incidents', () => ({ getKpRueckDetails: vi.fn(), answerKpRueck: vi.fn
 const read = vi.mocked(getKpRueckDetails)
 const link = (): KpRueckLink => ({ status: 'linked', number: 14, as_of: null, silent: false, report_open: null })
 const details = (vehicle: string): KpRueckDetails => (
-  { people: [], vehicles: [vehicle], photos: [], contact: null, contact_from_rueck_at: null, address: { address: 'Poststrasse 6', ask: true, at: null, moved_m: null, rev: vehicle } })
+  { people: [], vehicles: [vehicle], photos: [], contact: null, contact_from_rueck: false, contact_from_rueck_at: null, address: { address: 'Poststrasse 6', ask: true, at: null, moved_m: null, rev: vehicle } })
 
 beforeEach(() => { read.mockResolvedValue(details('TLF')) })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
@@ -40,15 +40,16 @@ it('asks for nothing in a session that does not write the record', () => {
   expect(result.current.details).toBeNull()
 })
 
-it('takes nobody off the list by name: a member by the id, a Gast once per name', () => {
+it('takes nobody off the list by name: a member by the id, a Gast by who they are in KP Rück', () => {
   const anna = { id: 'p1', displayName: 'Muster Anna' } as Person
   const assigned = [
-    { name: 'A. Muster', personnel_id: 'p1' }, { name: 'Muster Anna', personnel_id: null },
-    { name: 'Neu Nora', personnel_id: null }, { name: 'Neu Nora', personnel_id: null },
+    { name: 'A. Muster', personnel_id: 'p1', ref: 'k1' }, { name: 'Muster Anna', personnel_id: null, ref: 'k2' },
+    { name: 'Neu Nora', personnel_id: null, ref: 'k3' }, { name: 'Neu Nora', personnel_id: null, ref: 'k4' },
   ]
-  const here = (...names: [string, string][]) =>
-    Object.fromEntries(names.map(([id, displayNameSnapshot]) => [id, { status: 'present', displayNameSnapshot }])) as AttendanceState
-  const names = (attendance: AttendanceState) => assignedNotHere(assigned, [anna], attendance).map((one) => [one.name, one.nameOfMember])
-  expect(names(here(['gast-1', 'Neu Nora']))).toEqual([['Muster Anna', false], ['Muster Anna', true], ['Neu Nora', false]])
-  expect(names(here(['p1', 'Muster Anna']))).toEqual([['Muster Anna', true], ['Neu Nora', false], ['Neu Nora', false]])
+  const waiting = (attendance: Record<string, Partial<AttendanceState[string]>>) =>
+    assignedNotHere(assigned, [anna], attendance as AttendanceState).map((one) => [one.ref, one.nameOfMember])
+  const everybody = [['k1', false], ['k2', true], ['k3', false], ['k4', false]]
+  expect(waiting({ 'gast-1': { displayNameSnapshot: 'Neu Nora' } })).toEqual(everybody)
+  expect(waiting({ 'gast-1': { displayNameSnapshot: 'Neu Nora', kpRueck: 'k4' } })).toEqual(everybody.slice(0, 3))
+  expect(waiting({ p1: { displayNameSnapshot: 'Muster Anna' } })).toEqual(everybody.slice(1))
 })

@@ -311,8 +311,9 @@ AddressPin = Literal["guess", "no_fit"]
 class KpRueckLinkOut(BaseModel):
     """The live link of an Einsatz to its card in KP Rück (app/kp_rueck_link.py)."""
 
+    #: asking: not connected yet; the devices say already what only they derive, and show nothing of it.
     #: paused: KP Rück runs on its box at the moment. released: «Verbindung lösen».
-    status: Literal["linked", "paused", "released"]
+    status: Literal["asking", "linked", "paused", "released"]
     number: int | None = None
     #: when KP Rück was heard last, and whether that is too long ago
     as_of: datetime | None = None
@@ -340,6 +341,8 @@ class KpRueckAssigned(BaseModel):
 
     name: str
     personnel_id: uuid.UUID | None = None
+    #: who it is in KP Rück: a Gast that was recorded from this entry keeps it (AttendanceEntry.kpRueck)
+    ref: str = ""
 
 
 class KpRueckContact(BaseModel):
@@ -347,7 +350,9 @@ class KpRueckContact(BaseModel):
     phone: str = ""
     #: both apps changed it: the two values are a question
     conflict: bool = False
-    #: when it was set there
+    #: False: it was decided, and the two apps go on with different contacts
+    ask: bool = True
+    #: when it was set there, if that is known
     at: datetime | None = None
     #: names this question in the answer
     rev: str
@@ -357,7 +362,7 @@ class KpRueckAddress(BaseModel):
     address: str
     #: False: it was decided, and the two apps go on with different addresses
     ask: bool
-    #: when it was set there
+    #: when it was set there, if that is known
     at: datetime | None = None
     #: the text is the same and the pin is so many metres away
     moved_m: int | None = None
@@ -369,8 +374,8 @@ class KpRueckPhoto(BaseModel):
     """A photo from KP Rück that is in no Verlauf row yet (`/api/media/{id}`)."""
 
     id: uuid.UUID
-    #: when it was taken
-    at: datetime
+    #: when it was taken, if KP Rück knows it
+    at: datetime | None = None
 
 
 class KpRueckDetails(BaseModel):
@@ -381,6 +386,8 @@ class KpRueckDetails(BaseModel):
     photos: list[KpRueckPhoto] = Field(default_factory=list)
     #: an offer: nothing of it is in the Rapport before «Übernehmen». Empty: it was cleared there
     contact: KpRueckContact | None = None
+    #: the contact of the Rapport is the one from KP Rück, and when it was set there, if that is known
+    contact_from_rueck: bool = False
     contact_from_rueck_at: datetime | None = None
     address: KpRueckAddress | None = None
 

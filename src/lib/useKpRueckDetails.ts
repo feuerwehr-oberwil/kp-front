@@ -11,7 +11,7 @@ export function useKpRueckDetails({ id, link, enabled }: {
   enabled: boolean
 }) {
   const [read, setRead] = useState<{ id: string; details: KpRueckDetails | null } | null>(null)
-  const on = enabled && !!link && link.status !== 'released'
+  const on = enabled && !!link && link.status !== 'released' && link.status !== 'asking'
   useEffect(() => {
     if (!on) return
     let current = true
@@ -43,23 +43,21 @@ export interface AssignedNotHere {
   person?: Person
   /** Only the name is known, and a member has it too: whoever it is, the list below records them. */
   nameOfMember: boolean
+  /** Who it is in KP Rück: the Gast recorded from here keeps it. */
+  ref: string
 }
 
 /** Who KP Rück assigned and nobody recorded here, neither present nor left: a check-in takes one off the
- *  list. A name alone stands for a Gast only, one Gast for one name. */
+ *  list. A Gast counts only when they were recorded from this list: two people can have one name. */
 export function assignedNotHere(
   assigned: KpRueckDetails['people'], people: Person[], attendance: AttendanceState,
 ): AssignedNotHere[] {
   const members = new Map(people.map((p) => [p.id, p]))
-  const guests = Object.entries(attendance).filter(([id]) => !members.has(id)).map(([, a]) => a.displayNameSnapshot)
-  return assigned.flatMap(({ name, personnel_id }) => {
+  const taken = new Set(Object.values(attendance).map((entry) => entry.kpRueck).filter(Boolean))
+  return assigned.flatMap(({ name, personnel_id, ref }) => {
+    if (ref && taken.has(ref)) return []
     const person = personnel_id ? members.get(personnel_id) : undefined
-    if (person) return attendance[person.id] ? [] : [{ name: person.displayName, person, nameOfMember: false }]
-    const guest = guests.indexOf(name)
-    if (guest >= 0) {
-      guests.splice(guest, 1)
-      return []
-    }
-    return [{ name, nameOfMember: people.some((p) => p.displayName === name) }]
+    if (person) return attendance[person.id] ? [] : [{ name: person.displayName, person, nameOfMember: false, ref }]
+    return [{ name, nameOfMember: people.some((p) => p.displayName === name), ref }]
   })
 }

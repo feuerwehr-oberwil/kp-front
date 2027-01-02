@@ -10,11 +10,12 @@ one Einsatz. Two rules keep both sides equal, and no clock of two machines is co
 * **State** (`news`, `held`): the receiver keeps the newest version and answers which version AND which
   content it holds. A sender that reads another content than it sent counts on above that version and
   sends again, so a backup restored on either side heals by itself.
-* **Connection** (`Decision`, `later`): released or withdrawn, counted in `turn`. The higher turn is the
-  later decision. An envelope of an earlier turn is answered «apart» before anything else of it is read.
-* **A value both may write** (`Mark`, `judge`): it says which state of the other app its author knew. One
-  that was set with knowledge of the other value replaces it. Two that knew nothing of each other are a
-  question. Empty is a value like any other.
+* **Connection** (`Decision`, `heard`): released by a person in one of the apps, or withdrawn by KP Front.
+  Each app keeps every step it knows, and both hold the union. An envelope that does not know all steps
+  here is answered «apart» before anything else of it is read.
+* **A value both may write** (`Mark`, `judge`): it carries the ids of the edits it knows. The value that
+  knows all edits of the other one replaces it; when neither does, it is a question. Empty is a value like
+  any other.
 
 ⚠️ The two apps are deployed one after the other. An unknown field is ignored, and a part of the
 state that is absent means «this sender does not say», never «empty».
@@ -24,8 +25,8 @@ import hashlib
 import json
 from datetime import datetime, timedelta
 from math import cos, hypot, radians
-from typing import Literal, NamedTuple, TypeGuard
-from uuid import UUID
+from typing import Literal, NamedTuple
+from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -56,6 +57,8 @@ KEY_MIN = 32
 TEXT_MAX = 10_000
 #: More ids than this of one person are left out by the sender.
 IDS_MAX = 20
+#: Far more changes of one connection than people make.
+STEPS_MAX = 1000
 
 
 class _Wire(BaseModel):
@@ -90,21 +93,19 @@ class Person(_Wire):
     since: AwareDatetime | None = None
     #: KP Front's people: how many stays there were with this one. Only a higher number is a new arrival.
     stay: int = Field(default=1, ge=0)
+    #: KP Rück's people: who it is there, to tell two of one name apart. It says nothing about who it is here.
+    ref: str = Field(default="", max_length=64)
 
 
 class Mark(_Wire):
-    """How an app came to its value of something both may write. It counts in versions of the two
-    states, so the clocks are never compared."""
+    """Which edits of something both may write a value knows, in either app. Ids and no counters: an app
+    that was restored from a backup, and typed in since, does not seem to know what it lost."""
 
-    #: The sender's version in which it set the value. 0: never, or it took the receiver's.
-    at: int = Field(default=0, ge=0)
-    #: The receiver's version the sender knew then.
-    after: int = Field(default=0, ge=0)
-    #: Somebody decided that the sender keeps it against the receiver's.
-    kept: bool = False
-    #: The sender was restored from a backup since: what it knew is not certain.
-    lost: bool = False
-    #: When it was set, to show. None: before the two were connected.
+    #: Sorted. Empty: nobody ever entered it.
+    edits: list[str] = Field(default_factory=list)
+    #: Somebody decided that the sender keeps it against the receiver's value with exactly these edits.
+    kept: list[str] | None = None
+    #: When it was set, to show. None: not known, as of a value from before the two were connected.
     when: AwareDatetime | None = None
 
 
@@ -133,7 +134,7 @@ class Photo(_Wire):
     """A photo taken in the sender's app, by the sender's id. Never one it got from the receiver."""
 
     id: UUID
-    #: When it was taken.
+    #: When it was taken or added. None: the sender does not know, and never when it arrived.
     at: AwareDatetime | None = None
 
 
@@ -169,29 +170,56 @@ class State(_Wire):
 
 
 class Decision(NamedTuple):
-    """Whether the two may be connected, as one app decided it last."""
+    """Whether the two may be connected: everything that was decided about it, as far as one app knows.
 
-    #: Counted up with every change of the two below.
-    turn: int = 0
-    #: «Verbindung lösen», by a person in one of the apps.
-    released: bool = False
-    #: The Einsatz is not there for the other app: deleted, or an Übung. Only KP Front says so.
-    withdrawn: bool = False
+    «r…» is one release, «w…» one withdrawal, and «-r…» or «-w…» says that this one was taken back. So
+    «Wieder verbinden» takes back the releases its app knows, and no other."""
+
+    steps: frozenset[str] = frozenset()
+
+    def _open(self, kind: str) -> set[str]:
+        return {step for step in self.steps if step.startswith(kind) and f"-{step}" not in self.steps}
+
+    @property
+    def released(self) -> bool:
+        """«Verbindung lösen», by a person in one of the apps."""
+        return bool(self._open("r"))
+
+    @property
+    def withdrawn(self) -> bool:
+        """The Einsatz is not there for the other app: deleted, or an Übung. KP Front's own word."""
+        return bool(self._open("w"))
 
     @property
     def apart(self) -> bool:
         return self.released or self.withdrawn
 
+    def then(self, *, released: bool | None = None, withdrawn: bool | None = None) -> "Decision":
+        """The decision after this one was changed to what is given."""
+        steps = set(self.steps)
+        for kind, before, after in (("r", self.released, released), ("w", self.withdrawn, withdrawn)):
+            if after is not None and after != before:
+                steps |= {kind + uuid4().hex[:12]} if after else {f"-{step}" for step in self._open(kind)}
+        return Decision(frozenset(steps))
 
-class Envelope(_Wire):
+
+class _Said(_Wire):
+    """The decision an envelope and an answer carry."""
+
+    steps: list[str] = Field(default_factory=list, max_length=STEPS_MAX)
+
+    @property
+    def decision(self) -> Decision:
+        return Decision(frozenset(self.steps))
+
+
+class Envelope(_Said):
     sender: App
     #: The sender's id of its Einsatz, and the receiver's as far as the sender knows it. Both stay
-    #: the same for as long as the two are connected.
-    incident: UUID
+    #: the same for as long as the two are connected. Without the first, KP Rück only says what was
+    #: decided: no card of it is connected.
+    incident: UUID | None
     peer: UUID | None = None
-    turn: int = Field(default=0, ge=0)
-    released: bool = False
-    withdrawn: bool = False
     version: int = Field(default=0, ge=0)
     #: The fingerprint of `state` (`digest`), as the sender computed it.
     digest: str = Field(default="", max_length=64)
@@ -200,12 +228,8 @@ class Envelope(_Wire):
     place: Place | None = None
     alarms: list[AlarmRef] = Field(default_factory=list, max_length=50)
 
-    @property
-    def decision(self) -> Decision:
-        return Decision(self.turn, self.released, self.withdrawn)
 
-
-class Answer(_Wire):
+class Answer(_Said):
     #: linked: connected. unknown: no such Einsatz here. waiting: a person is asked there.
     #: paused: another system leads it now. apart: connected to another one, released or withdrawn.
     status: Literal["linked", "unknown", "waiting", "paused", "apart"]
@@ -214,122 +238,92 @@ class Answer(_Wire):
     #: The version the receiver holds now, and the fingerprint that came with it.
     have: int = 0
     digest: str = ""
-    turn: int = 0
-    released: bool = False
-    withdrawn: bool = False
-
-    @property
-    def decision(self) -> Decision:
-        return Decision(self.turn, self.released, self.withdrawn)
 
 
 class Track(BaseModel):
     """What one app keeps of its own value of something both may write."""
 
-    #: The value when it changed last, with its mark.
+    #: The value as it was looked at last, with its mark.
     value: Address | Contact
-    #: The other app's version up to which nothing is open here.
-    seen: int = 0
     #: When somebody or the link took the other app's value, while it is still that one.
     taken_at: AwareDatetime | None = None
 
 
 #: same: nothing to do. mine: this app's value counts, or the other one does not say.
-#: theirs: the other one's counts. both: a question. apart: decided, each keeps its own.
+#: theirs: the other one's counts. both: a question. apart: decided, each keeps its own, and both show it.
 Verdict = Literal["same", "mine", "theirs", "both", "apart"]
 
 
-def look(
-    track: Track | None,
-    value: Address | Contact,
-    theirs: Address | Contact | None,
-    *,
-    version: int,
-    have: int,
-    now: datetime,
-) -> Track:
-    """The track of the value as it is now: a changed one gets its mark. `version`: the next one of this
-    app's state. `have`: the other app's version that `theirs` is from."""
+def follow(
+    track: Track | None, value: Address | Contact, theirs: Address | Contact | None, at: datetime | None
+) -> tuple[Track, Verdict]:
+    """This app's value as it is now, with its mark, and whose counts. `at`: when it was changed, if it was;
+    None when that is not known. An address that was removed is one nobody entered: the other app's is offered."""
     if track is None:
-        return Track(value=_marked(value, Mark(at=0 if _empty(value) else version)))
-    if same_value(track.value, value):
-        before = track.value
-        if not isinstance(before, Address) or _placed(before) or not _placed(value):
-            return track
-        # The first sure position of this address: later ones are measured from it.
-        found = before.model_copy(update={"lat": value.lat, "lng": value.lng, "rough": False})
-        if metres(before.model_copy(update={"rough": False}), found) <= SAME_PLACE_M:
-            return track.model_copy(update={"value": found})
-        # Somebody moved a pin that was only looked up: a change like any other.
-    elif theirs is not None and same_value(theirs, value):
-        return take(theirs, have)
-    return Track(value=_marked(value, Mark(at=version, after=track.seen, when=now)), seen=track.seen)
+        mark = Mark() if _empty(value) else _knows(Mark(), edit=True)
+        track = Track(value=_marked(value, mark))
+    else:
+        mark = track.value.mark
+        if _edited(track.value, value, theirs):
+            gone = isinstance(value, Address) and _empty(value)
+            mark = Mark() if gone else _knows(mark, edit=True, when=at)
+            track = track.model_copy(update={"taken_at": None})
+        track = track.model_copy(update={"value": _marked(value, mark)})
+    if theirs is not None and same_value(value, theirs):
+        track = track.model_copy(update={"value": _marked(value, _knows(mark, theirs.mark, when=mark.when))})
+    return track, judge(track.value, theirs)
 
 
-def judge(track: Track, theirs: Address | Contact | None) -> Verdict:
+def judge(ours: Address | Contact, theirs: Address | Contact | None) -> Verdict:
     """Whose value counts. Both apps come to the matching answer from the two marks."""
-    ours = track.value
     if theirs is None or same_value(ours, theirs):
         return "mine" if theirs is None else "same"
-    if _unset(theirs) or _unset(ours):
-        return "mine" if _unset(theirs) else "theirs"
-    certain = not (ours.mark.lost or theirs.mark.lost)
-    they_knew, we_knew = (
-        certain and ours.mark.at <= theirs.mark.after,
-        certain and theirs.mark.at <= ours.mark.after,
-    )
-    if we_knew:
-        return "apart" if ours.mark.kept or (they_knew and theirs.mark.kept) else "same" if they_knew else "mine"
-    if they_knew:
-        return "apart" if theirs.mark.kept else "both" if ours.mark.kept else "theirs"
-    return "both"
+    if ours.mark.kept == theirs.mark.edits or theirs.mark.kept == ours.mark.edits:
+        return "apart"
+    here, there = set(ours.mark.edits), set(theirs.mark.edits)
+    if here == there:
+        return "both"
+    return "mine" if here > there else "theirs" if here < there else "both"
 
 
-def settle(track: Track, verdict: Verdict, have: int) -> Track:
-    """The track after the other app's state `have` was judged. What is open stays unseen, so whoever
-    types over an open question does not answer it. After a restored backup only a newer state of the
-    other app is a proof: the one that is here comes from the backup too."""
-    if verdict in ("theirs", "both"):
-        return track
-    if verdict == "same" and track.value.mark.lost and have > track.seen:
-        track = track.model_copy(
-            update={"value": _marked(track.value, track.value.mark.model_copy(update={"lost": False}))}
-        )
-    return track.model_copy(update={"seen": have})
+def take(track: Track, theirs: Address | Contact, now: datetime) -> Track:
+    """The other app's value is this app's now. Taken as the answer to a question, it is an edit that
+    knows both."""
+    edit = judge(track.value, theirs) != "theirs"
+    mark = _knows(track.value.mark, theirs.mark, edit=edit, when=theirs.mark.when)
+    return Track(value=_marked(theirs, mark), taken_at=now)
 
 
-def take(theirs: Address | Contact, have: int, at: datetime | None = None) -> Track:
-    """The other app's value is this app's now. `at`: when it was taken over, to show."""
-    return Track(value=_marked(theirs, Mark(after=have, when=theirs.mark.when)), seen=have, taken_at=at)
-
-
-def keep(track: Track, *, version: int, have: int) -> Track:
-    """Somebody decided that this app's value stays."""
-    mark = Mark(at=version, after=have, kept=True, when=track.value.mark.when)
-    return track.model_copy(update={"value": _marked(track.value, mark), "seen": have})
-
-
-def lose(track: Track, version: int) -> Track:
-    """This app was restored from a backup: a value that differs now is a question."""
-    if _unset(track.value):
-        return track
-    mark = track.value.mark.model_copy(update={"at": version, "lost": True, "kept": False})
+def keep(track: Track, theirs: Address | Contact) -> Track:
+    """Somebody decided that this app's value stays. It counts against this value of the other app only, and
+    is no edit: the next one, here or there, is then a question and never takes the other value."""
+    mark = track.value.mark.model_copy(update={"kept": theirs.mark.edits})
     return track.model_copy(update={"value": _marked(track.value, mark)})
+
+
+def _knows(*marks: Mark, edit: bool = False, when: datetime | None = None) -> Mark:
+    """A mark that knows what these know, and with `edit` one more."""
+    edits = {one for mark in marks for one in mark.edits} | ({uuid4().hex[:12]} if edit else set())
+    return Mark(edits=sorted(edits), when=when)
 
 
 def _marked(value: Address | Contact, mark: Mark) -> Address | Contact:
     return value.model_copy(update={"mark": mark})
 
 
+def _edited(before: Address | Contact, now: Address | Contact, theirs: Address | Contact | None) -> bool:
+    """Whether somebody changed the value. Small steps count once they leave the other app's value. The
+    first sure position is none, unless somebody moved the pin that was looked up."""
+    if isinstance(before, Address) and isinstance(now, Address) and not now.rough:
+        before = before.model_copy(update={"rough": False})
+    left = theirs is not None and same_value(before, theirs) and not same_value(now, theirs)
+    return left or not same_value(before, now)
+
+
 def _empty(value: Address | Contact) -> bool:
     if isinstance(value, Address):
         return not value.address.strip()
     return not (value.name.strip() or value.phone.strip() or value.none)
-
-
-def _unset(value: Address | Contact) -> bool:
-    """Empty, and nobody emptied it."""
-    return value.mark.at == 0 and _empty(value)
 
 
 #: A pin that moved further than this is another place.
@@ -343,11 +337,6 @@ def same_value(a: Address | Contact, b: Address | Contact) -> bool:
     if isinstance(a, Contact) and isinstance(b, Contact):
         return (_words(a.name), _number(a.phone), a.none) == (_words(b.name), _number(b.phone), b.none)
     return False
-
-
-def _placed(value: Address | Contact) -> TypeGuard[Address]:
-    """An address with a position that was not only looked up."""
-    return isinstance(value, Address) and not value.rough and value.lat is not None and value.lng is not None
 
 
 def metres(a: Address, b: Address) -> float:
@@ -410,11 +399,28 @@ def next_version(own: int, have: int) -> int:
     return max(own, have) + 1
 
 
-def later(ours: Decision, theirs: Decision) -> Decision:
-    """The decision that holds. Decided in both apps at the same time, they stay apart."""
-    if ours.turn != theirs.turn:
-        return max(ours, theirs, key=lambda decision: decision.turn)
-    return Decision(ours.turn, ours.released or theirs.released, ours.withdrawn or theirs.withdrawn)
+class Heard(NamedTuple):
+    """What a message of the other app means for the connection."""
+
+    #: The decision that holds now.
+    decision: Decision
+    #: The other app holds exactly this one. Nothing else counts as «it knows».
+    confirmed: bool
+
+
+def heard(app: App, ours: Decision, theirs: Decision, *, known: UUID | None, named: UUID | None) -> Heard | None:
+    """What an envelope or an answer with the decision `theirs` means to `app`, which holds `ours`. `known`:
+    the Einsatz this one is connected to, `named`: the one the message is about. None: it is about another
+    one, so nothing of it counts.
+
+    What both know together holds, so the order of the messages does not matter. Whether the Einsatz is there
+    is KP Front's alone to say: no message changes that in KP Front."""
+    if known is not None and named is not None and known != named:
+        return None
+    holds = Decision(ours.steps | theirs.steps)
+    if app == FRONT:
+        holds = holds.then(withdrawn=ours.withdrawn)
+    return Heard(holds, confirmed=holds == theirs)
 
 
 def silent(last: datetime | None, now: datetime, *, closed: bool) -> bool:

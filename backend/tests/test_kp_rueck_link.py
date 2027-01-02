@@ -48,7 +48,9 @@ class Rueck:
         envelope = live_link.Envelope.model_validate(json.loads(request.content))
         self.got.append(envelope)
         have, digest = self.holds or (envelope.version, envelope.digest)
-        return httpx.Response(200, json={"have": have, "digest": digest, **self.answer})
+        here = envelope.decision
+        said = {"steps": sorted(here.steps), "have": have, "digest": digest, **self.answer}
+        return httpx.Response(200, json=said | ({"status": "apart"} if here.apart else {}))
 
     async def tick(self, after: float = 0) -> None:
         now = self.start + timedelta(seconds=after)
@@ -99,8 +101,10 @@ async def _say(client, body: dict) -> dict:
 
 
 async def _seen(client) -> dict | None:
+    """What the devices show of the link: nothing while it only asks."""
     (row,) = (await client.get("/api/incidents")).json()
-    return row["kp_rueck_link"]
+    link = row["kp_rueck_link"]
+    return link if link and link["status"] != "asking" else None
 
 
 async def _rows(db) -> list[str]:
@@ -227,6 +231,46 @@ async def test_the_end_goes_even_when_it_comes_before_the_connection(signed_in, 
     assert rueck.got[-1].state is not None and rueck.got[-1].state.closed_at is not None
 
 
+async def test_closed_while_the_answer_about_its_card_was_lost_it_still_says_its_end(signed_in, db_session, rueck):
+    """The card was made in KP Rück, and nothing here knows: its delivery stays pending."""
+    r = await signed_in.post("/api/incidents", json={"title": "Wasser im Keller", "address": ADDRESS})
+    inc = r.json()["id"]
+    await _write(db_session, inc, reportMeta={"summary": "Fertig."})
+    assert (await signed_in.patch(f"/api/incidents/{inc}", json={"is_archived": True})).status_code == 200
+    assert (await db_session.scalars(select(KpRueckDelivery.state))).all() == ["pending"]
+    await rueck.tick()
+    await rueck.tick(3)
+    state = rueck.got[-1].state
+    assert state and state.closed_at and state.report and state.report.summary == "Fertig."
+
+
+async def test_another_card_decides_nothing_and_an_old_state_changes_no_number(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await _say(signed_in, _from_rueck(inc, 2, state={"number": 7}))
+    other = {"incident": str(uuid.uuid4())}
+    assert (await _say(signed_in, _from_rueck(inc, 3, steps=["r1"]) | other))["status"] == "apart"
+    await _say(signed_in, _from_rueck(inc, 1, state={"number": 3}))
+    seen = await _seen(signed_in)
+    assert seen and (seen["status"], seen["number"]) == ("linked", 7)
+
+
+async def test_a_refused_card_and_an_answer_of_another_one_carry_no_decision(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await rueck.tick()
+    await _say(signed_in, _from_rueck(inc, 1, steps=["r1", "-r1"]))
+    other = {"incident": str(uuid.uuid4())}
+    refused = await _say(signed_in, _from_rueck(inc, 3, steps=["r1", "-r1", "r3"]) | other)
+    assert live_link.Answer.model_validate(refused) == live_link.Answer(status="apart")
+    # The same in an answer: its card is asked about afresh, and nobody released this one.
+    rueck.answer = {"status": "apart", "steps": ["r1", "-r1", "r9"]} | other
+    await rueck.tick(60)
+    rueck.answer = {"status": "linked", "incident": CARD, "number": 14}
+    await rueck.tick(120)
+    await rueck.tick(121)
+    seen = await _seen(signed_in)
+    assert seen and seen["status"] == "linked"
+
+
 async def test_kp_rueck_connects_it_and_only_the_newest_state_counts(signed_in, db_session, rueck):
     inc = await _open(signed_in, db_session)
     assert await _seen(signed_in) is None
@@ -244,13 +288,18 @@ async def test_release_here_travels_and_an_older_envelope_does_not_undo_it(signe
     r = await signed_in.post(f"/api/incidents/{inc}/kp-rueck-link", json={"released": True})
     assert r.status_code == 204, r.text
     assert (await _say(signed_in, _from_rueck(inc, 9, state={"number": 7})))["status"] == "apart"
-    rueck.answer = {"status": "apart", "released": True, "turn": 1}
     await rueck.tick()
     await rueck.tick(60)
-    assert [(e.released, e.turn) for e in rueck.got] == [(True, 1)]
+    assert [(e.decision.released, len(e.steps)) for e in rueck.got] == [(True, 1)]
+    await rueck.tick(3600)  # again, now and then: KP Rück may be back from a backup
+    await rueck.tick(3660)
+    assert [(e.decision.released, e.state) for e in rueck.got] == [(True, None)] * 2
     assert (await _seen(signed_in) or {})["status"] == "released"
     # «Wieder verbinden» in KP Rück is the later decision.
-    assert (await _say(signed_in, _from_rueck(inc, 9, turn=2, state={"number": 7})))["status"] == "linked"
+    (step,) = rueck.got[0].steps
+    assert (await _say(signed_in, _from_rueck(inc, 9, steps=[step, f"-{step}"], state={"number": 7})))[
+        "status"
+    ] == "linked"
     rows = await _rows(db_session)
     assert rows[-2:] == ["Verbindung zu KP Rück gelöst", "Wieder mit KP Rück verbunden"]
 
@@ -265,6 +314,30 @@ async def test_the_devices_count_goes_along(signed_in, db_session, rueck):
     assert state and state.report and state.leader
     assert (state.report.open, state.leader.name) == (3, "Muster Anna")
     assert (await _seen(signed_in) or {})["report_open"] == 3
+
+
+async def test_what_a_device_derived_before_the_connection_goes_along(signed_in, db_session, rueck, monkeypatch):
+    """KP Rück is off, a leader is drawn on the Lage, and everybody leaves the Einsatz."""
+    inc = await _open(signed_in, db_session)
+    rueck.answer = {"status": "unknown"}
+    await rueck.tick()
+    (listed,) = (await signed_in.get("/api/incidents")).json()
+    assert listed["kp_rueck_link"]["status"] == "asking"
+    body = {"report_open": 3, "leader": "Muster Anna"}
+    assert (await signed_in.put(f"/api/incidents/{inc}/kp-rueck-link/derived", json=body)).status_code == 204
+    await _say(signed_in, _from_rueck(inc, state={"number": 7}))
+    await rueck.tick(40)
+    state = rueck.got[-1].state
+    assert state and state.report and state.leader
+    assert (state.report.open, state.leader.name) == (3, "Muster Anna")
+
+    await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": True})
+    (listed,) = (await signed_in.get("/api/incidents")).json()
+    assert listed["kp_rueck_link"] is None
+    monkeypatch.setattr(settings, "kp_rueck_link", "")
+    await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": False})
+    (listed,) = (await signed_in.get("/api/incidents")).json()
+    assert listed["kp_rueck_link"] is None
 
 
 async def test_a_card_that_is_gone_ends_the_connection_and_it_asks_again(signed_in, db_session, rueck):
@@ -308,13 +381,17 @@ async def test_a_message_from_before_a_release_changes_nothing_after_the_reconne
         r = await signed_in.post(f"/api/incidents/{inc}/kp-rueck-link", json={"released": released})
         assert r.status_code == 204, r.text
     other = str(uuid.uuid4())
-    late = await _say(signed_in, _from_rueck(inc, 9, incident=other, state={"number": 99}))
-    assert (late["status"], late["turn"], late["released"]) == ("apart", 2, False)
+    heard = []
+    for card in (CARD, other):
+        late = await _say(signed_in, _from_rueck(inc, 9, incident=card, state={"number": 99}))
+        assert late["status"] == "apart"
+        heard.append(late["steps"])
+    assert [len(steps) for steps in heard] == [2, 0], "only the connected card hears what was decided"
     (link,) = (await db_session.scalars(select(KpRueckLink))).all()
     assert (str(link.card_id), link.card_number, link.in_version) == (CARD, 7, 0)
     # Another card than the connected one is refused, in both directions.
-    assert (await _say(signed_in, _from_rueck(inc, 9, turn=2, incident=other)))["status"] == "apart"
-    rueck.answer |= {"incident": other, "turn": 2}
+    assert (await _say(signed_in, _from_rueck(inc, 9, steps=heard[0], incident=other)))["status"] == "apart"
+    rueck.answer |= {"incident": other}
     await rueck.tick()
     await rueck.tick(3)
     assert rueck.got[0].peer is not None and rueck.got[1].peer is None
@@ -327,25 +404,66 @@ async def test_an_exercise_after_all_is_withdrawn_also_after_an_outage_and_comes
     rueck.status = 502
 
     async def exercise(on: bool) -> None:
-        await db_session.execute(update(Incident).values(is_exercise=on))
-        await db_session.commit()
+        assert (await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": on})).status_code == 200
 
     await exercise(True)
     assert await _seen(signed_in) is None
     await rueck.tick(6)
     late = await _say(signed_in, _from_rueck(inc, 3, state={"number": 14}))
-    assert (late["status"], late["withdrawn"], late["turn"]) == ("apart", True, 1)
+    assert (late["status"], [step[0] for step in late["steps"]]) == ("apart", ["w"])
     rueck.status = 200
-    rueck.answer = {"status": "apart", "withdrawn": True, "turn": 1}
     await rueck.tick(30)
     await rueck.tick(90)
-    assert [(e.withdrawn, e.turn, e.state, e.place) for e in rueck.got[2:]] == [(True, 1, None, None)]
+    assert [(e.decision.withdrawn, len(e.steps), e.state, e.place) for e in rueck.got[2:]] == [(True, 1, None, None)]
     await exercise(False)
-    rueck.answer = {"status": "linked", "incident": CARD, "number": 14, "turn": 2}
     await rueck.tick(93)
     await rueck.tick(96)
-    assert [(e.withdrawn, e.turn) for e in rueck.got[3:]] == [(False, 2), (False, 2)]
+    assert [(e.decision.withdrawn, len(e.steps)) for e in rueck.got[3:]] == [(False, 2), (False, 2)]
     assert rueck.got[-1].state is not None
+
+
+async def test_an_exercise_here_wins_over_everything_kp_rueck_decided_meanwhile(signed_in, db_session, rueck):
+    """KP Rück was offline, released the two and connected them again."""
+    inc = await _open(signed_in, db_session)
+    await rueck.tick()
+    assert (await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": True})).status_code == 200
+    said = await _say(signed_in, _from_rueck(inc, 9, steps=["r1", "-r1"], state={"number": 99}))
+    decision = live_link.Answer.model_validate(said).decision
+    assert (said["status"], decision.withdrawn, decision.released) == ("apart", True, False)
+    rueck.answer = {"incident": CARD, "steps": ["r1", "-r1", "r2", "-r2"]}
+    await rueck.tick(3)
+    (link,) = (await db_session.scalars(select(KpRueckLink).execution_options(populate_existing=True))).all()
+    assert (link.withdrawn, link.card_id, link.in_state, link.told) == (True, None, None, False)
+    assert {"r1", "-r1", "r2", "-r2"} < set(link.steps)
+
+
+@pytest.mark.parametrize("gone", [True, False])
+async def test_a_refused_decision_goes_again_until_kp_rueck_holds_it(signed_in, db_session, rueck, gone: bool):
+    inc = await _open(signed_in, db_session, is_exercise=gone)
+    if gone:
+        assert (await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": False})).status_code == 200
+    await _say(signed_in, _from_rueck(inc, state={"number": 14}))
+    if gone:
+        # an Übung may be deleted
+        assert (await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": True})).status_code == 200
+        db_session.expire_all()
+        await db_session.execute(update(Incident).values(exercise_since_creation=True))
+        await db_session.commit()
+        assert (await signed_in.delete(f"/api/incidents/{inc}")).status_code == 204
+    else:
+        r = await signed_in.post(f"/api/incidents/{inc}/kp-rueck-link", json={"released": True})
+        assert r.status_code == 204, r.text
+    real, rueck.answer = rueck._answer, {}
+    refuse = live_link.Answer(status="unknown").model_dump(mode="json")
+    now = rueck.start
+    await kp_rueck_link.tick(
+        rueck.factory, now=now, transport=httpx.MockTransport(lambda _request: httpx.Response(200, json=refuse))
+    )
+    assert len((await db_session.scalars(select(KpRueckLink.incident_id))).all()) == 1, "kept until it is known"
+    await kp_rueck_link.tick(rueck.factory, now=now + timedelta(minutes=1), transport=httpx.MockTransport(real))
+    await rueck.tick(120)
+    assert [(e.decision.released, e.decision.withdrawn) for e in rueck.got] == [(not gone, gone)]
+    assert len((await db_session.scalars(select(KpRueckLink.incident_id))).all()) == (0 if gone else 1)
 
 
 async def test_a_deleted_einsatz_is_withdrawn_and_keeps_no_value_here(signed_in, db_session, rueck):
@@ -354,14 +472,13 @@ async def test_a_deleted_einsatz_is_withdrawn_and_keeps_no_value_here(signed_in,
     await db_session.commit()
     await rueck.tick()
     await _say(signed_in, _from_rueck(inc, state={"number": 14}))
-    await db_session.execute(update(Incident).values(is_exercise=True))  # an Übung may be deleted
-    await db_session.commit()
+    # an Übung may be deleted
+    assert (await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": True})).status_code == 200
     assert (await signed_in.delete(f"/api/incidents/{inc}")).status_code == 204
     (link,) = (await db_session.scalars(select(KpRueckLink).execution_options(populate_existing=True))).all()
     assert (link.withdrawn, link.in_state, link.card_id) == (True, None, None)
-    rueck.answer = {"status": "apart", "withdrawn": True, "turn": 1}
     await rueck.tick(3)
-    assert (str(rueck.got[-1].incident), rueck.got[-1].withdrawn) == (inc, True)
+    assert (str(rueck.got[-1].incident), rueck.got[-1].decision.withdrawn) == (inc, True)
     assert (await db_session.scalars(select(KpRueckLink.incident_id))).all() == []
 
 
@@ -372,6 +489,8 @@ async def test_a_deleted_einsatz_is_withdrawn_and_keeps_no_value_here(signed_in,
         ({"kontaktpersonNone": True}, True),
         ({"gerettete": {"personen": 0}}, True),
         ({"fahrzeuge": [{"id": "tlf", "manual": True, "ausgerueckt": "2026-12-01T19:01:00+00:00"}]}, True),
+        ({"ausgeruecktAt": "2026-12-01T19:04:00+00:00"}, True),
+        ({"ausgeruecktAt": "2026-12-01T19:04:00+00:00", "fahrzeuge": [{"id": "tlf"}]}, False),
         ({"alarmiertAt": "2026-12-01T19:00:00+00:00", "gruppen": [{"id": "a", "alarmedAt": "x"}]}, False),
         ({"remarks": " ", "kontaktpersonNone": False, "partnerContacts": []}, False),
     ],
