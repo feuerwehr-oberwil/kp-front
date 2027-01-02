@@ -402,6 +402,34 @@ async def test_kp_rueck_reads_only_a_photo_the_verlauf_shows(signed_in, db_sessi
     assert rueck.got[-1].state.photos == []
 
 
+async def test_a_photo_of_the_camera_goes_as_the_app_sends_it(signed_in, db_session, rueck):  # noqa: F811
+    """The row comes first and without an address; the upload patches it in, and the time can be corrected."""
+    inc = await _connected(signed_in, db_session, rueck)
+
+    async def append(**row) -> None:
+        body = {"entries": [{"t": "", "text": "", "icon": "photo", "at": EARLIER} | row]}
+        assert (await signed_in.post(f"/api/incidents/{inc}/journal", json=body)).status_code < 300
+
+    async def said(after: int) -> list[tuple[str, str]]:
+        await rueck.tick(after)
+        return [(str(one.id), one.at.isoformat()) for one in rueck.got[-1].state.photos]
+
+    await append(id="j1", kind="photo", text="Foto")
+    photos = []
+    for _ in range(2):
+        files = {"file": ("a.jpg", _jpeg(), "image/jpeg")}
+        r = await signed_in.post(f"/api/incidents/{inc}/media", files=files, data={"kind": "photo"})
+        photos.append(r.json()["id"])
+        await append(id=f"p{len(photos)}", patchOf="j1", photoUrls=[f"/api/media/{photo}" for photo in photos])
+    assert sorted(await said(3)) == sorted((photo, EARLIER) for photo in photos)
+    later = "2026-12-01T18:30:00+00:00"
+    await append(id="p3", patchOf="j1", atEdit=later)
+    await append(id="p4", patchOf="j1", atEdit="bald")
+    assert sorted(await said(40)) == sorted((photo, later) for photo in photos)
+    await append(id="p5", patchOf="j1", retracted=True)
+    assert await said(80) == []
+
+
 async def test_released_nothing_of_kp_rueck_is_left(signed_in, db_session, rueck):  # noqa: F811
     _serve(rueck, [])
     inc = await _connected(

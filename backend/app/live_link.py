@@ -23,6 +23,7 @@ state that is absent means «this sender does not say», never «empty».
 
 import hashlib
 import json
+import re
 from datetime import datetime, timedelta
 from math import cos, hypot, radians
 from typing import Literal, NamedTuple
@@ -356,17 +357,22 @@ def _number(phone: str) -> str:
     return "".join(c for c in phone if c.isalnum() or c == "+")
 
 
+#: «… 4104 Oberwil BL», as `_words` leaves it: the street, the postcode and the place. Other words after
+#: the postcode are not surely the place, so nothing is left out of such a text.
+_TOWN = re.compile(r"(.+?) (\d{4,5})(?: ((?:(?:st\.?|bad|la|le|les) )?[^\W\d][^\s\d]*))?(?: \(?[a-z]{2}\)?)?")
+
+
 def _same_text(a: str, b: str) -> bool:
-    """An address may say more of the same place: its postcode or town."""
+    """An address may leave out its postcode and place. Any other word more is another address."""
     if a == b:
         return True
-    short, long = sorted((a.split(), b.split()), key=len)
-    extra = long[len(short) :]
-    return bool(short) and long[: len(short)] == short and all(len(word) >= 3 and not _house(word) for word in extra)
-
-
-def _house(word: str) -> bool:
-    return word[0].isdigit() and not (word.isdigit() and len(word) >= 4)
+    one, other = _TOWN.fullmatch(a), _TOWN.fullmatch(b)
+    if one and other:
+        (street, code, place), (street_b, code_b, place_b) = one.groups(), other.groups()
+        return (street, code) == (street_b, code_b) and (place == place_b or not (place and place_b))
+    if found := one or other:
+        return (b if one else a) in (found[1], f"{found[1]} {found[3]}")
+    return False
 
 
 def photo_url(alarm_url: str, incident: UUID, photo: UUID) -> str:

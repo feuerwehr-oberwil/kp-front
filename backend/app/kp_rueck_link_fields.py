@@ -357,29 +357,34 @@ async def _take_address(db: AsyncSession, inc: Incident, there: Address, user_id
 # ---------------------------------------------------------------- photos
 
 
+async def _photo_rows(db: AsyncSession, incident_id: uuid.UUID) -> list[dict[str, Any]]:
+    """The rows of the Verlauf with a photo, as a device shows them (src/lib/journalStore · foldJournalRows).
+    A photo from the camera has its address in a later row only: the upload patches it in."""
+    mine, patches = JournalEntry.incident_id == incident_id, JournalEntry.row_json.has_key("patchOf")
+    photo = cast(JournalEntry.row_json, Text).contains("/api/media/")
+    patched = select(JournalEntry.row_json["patchOf"].as_string()).where(mine, patches, photo)
+    found = await db.scalars(
+        select(JournalEntry.row_json)
+        .where(mine, or_(photo, patches, JournalEntry.client_id.in_(patched)))
+        .order_by(JournalEntry.seq)
+    )
+    rows = found.all()
+    shown = {str(row.get("id")): dict(row) for row in rows if not row.get("patchOf")}
+    for patch in rows:
+        if (row := shown.get(str(patch.get("patchOf")))) is not None:
+            row |= {name: patch[name] for name in ("photoUrl", "photoUrls", "retracted") if name in patch}
+            if time_of(patch.get("atEdit")) is not None:
+                row["at"] = patch["atEdit"]
+    return list(shown.values())
+
+
 async def _own_photos(db: AsyncSession, incident_id: uuid.UUID) -> list[Photo]:
     """The photos the Verlauf and the Beilagen show, without those from KP Rück. Read here and not from a
     device, so no device with an old Verlauf can take one away."""
     from .incident_archive import beilage_ids  # lazy: it imports half the app
 
-    text = cast(JournalEntry.row_json, Text)
-    rows = await db.scalars(
-        select(JournalEntry.row_json)
-        .where(
-            JournalEntry.incident_id == incident_id,
-            or_(text.contains("/api/media/"), JournalEntry.row_json.has_key("patchOf")),
-        )
-        .order_by(JournalEntry.seq)
-    )
-    shown: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        if target := row.get("patchOf"):
-            if target in shown:
-                shown[target] |= {name: row[name] for name in ("photoUrl", "photoUrls", "retracted") if name in row}
-        else:
-            shown[str(row.get("id"))] = dict(row)
     at: dict[uuid.UUID, datetime | None] = {}
-    for row in shown.values():
+    for row in await _photo_rows(db, incident_id):
         urls = [] if row.get("retracted") else row.get("photoUrls") or [row.get("photoUrl")]
         for url in urls:
             if isinstance(url, str) and (photo := _uuid(url.removeprefix("/api/media/"))) is not None:

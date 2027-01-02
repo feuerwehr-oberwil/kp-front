@@ -136,15 +136,15 @@
       "files": [
         {
           "path": "backend/app/live_link.py",
-          "sha256": "d1267c173319c904f2f9fb873058701bc23b9362a0f04e5481cc6bf4deecfef3"
+          "sha256": "1b55f065d003ec68a27c7c632e0ec7ed918f4f935cb0d0c8d2616b34489fdff6"
         },
         {
           "path": "backend/tests/test_live_link.py",
-          "sha256": "7dc2ad07c27c9203c243b05990308fcd98a3285f2a9fdac8b5b421725cb64167"
+          "sha256": "c444377898d60ecba82963730f30fbf3d51429b0095fdb0d0c8ec2456ceb7660"
         },
         {
           "path": "docs/LIVE-LINK.md",
-          "sha256": "cc4384015e3baa0b8a19b02804eb3a860eb3c2d9ef183dd31a6c9b097d5e891d"
+          "sha256": "2beb34b4589371b60eeb94cbab80c5168445967b91fee11499ba44af7b6325a7"
         }
       ]
     },

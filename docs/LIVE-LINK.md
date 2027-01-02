@@ -72,7 +72,8 @@ same moment that take each other's value are a question again, never a silent di
   question, or an older one, gets the current state instead. In KP Front the answer and
   the change of the Rapport are one request.
 - **An address is its text and its position, and always a question,** also when only one app changed it. A pin that moved more than
-  15 m with the same text is one too. An open question shows the newest position. A postcode or a town more is not another address, and a
+  15 m with the same text is one too. An open question shows the newest position. A postcode with its place more is not another address; any
+  other word more is one («Eingang West»). A
   position that was only looked up from the text is never a difference (`rough`).
 - **A contact enters the Rapport in KP Front only with a tap.** Before that only a session that writes the record can
   read it: a viewer and a link never get the number. KP Rück writes it to the card by itself when it counts.
@@ -85,11 +86,11 @@ until somebody taps «da». A guest recorded there keeps the id of the person in
 list. Present in KP Front and free in the same Ereignis of KP Rück, a person joins the crew of the card once per
 stay. A new stay begins with an arrival after a gap: a corrected time or a «Weiterer Block» is the same one. Somebody taken off the card stays off until a person puts them back, or they arrive again. The link
 ends only a crew row that it wrote and nobody touched: picked as leader, moved or edited, it belongs to the desk. Somebody who stands on
-another card there is a question on this card, and nobody is moved without the tap. «Bei … lassen» holds for this stay. Somebody recorded in KP Front stays recorded.
+another card there is a question on this card, and nobody is moved without the tap. «Bei … lassen» holds for this stay, and an answer names the stay it was shown for: an older one changes nothing. Somebody recorded in KP Front stays recorded.
 
 **Vehicles** are named above the Anwesenheit. They do not fill the Rapport.
 
-**Photos** stand in the other app once each, with the time they were taken or added. KP Rück does not write that down, so its photos show no time. An app names only its own, so none comes back. The server of
+**Photos** stand in the other app once each, with the time they were taken or added, also after it was corrected. KP Rück does not write that down, so its photos show no time. An app names only its own, so none comes back. The server of
 KP Front names the photos of the Verlauf and the Beilagen itself, so no device with an old list can take one away; KP Rück names those of sent
 Rekos and of its Rapport. The receiver reads each one at `GET …/api/alarms/link/{incident}/photos/{photo}`, with the same secret, in
 a job of its own: a slow photo holds up no state. One that is deleted at its source disappears, unless somebody put it into the
