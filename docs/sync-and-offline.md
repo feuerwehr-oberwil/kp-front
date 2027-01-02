@@ -770,6 +770,8 @@ unattributable entries stay on disk. A failed slot read leaves recovery pending,
 removes only drafts durably transferred to their author's workspace.
 «Einträge sichern» exports parked entries. The lamp stays amber until the browser starts the download
 or the native share sheet confirms the handoff. Cancelling the sheet or failing to share leaves the warning in place.
+A correction of a Verlauf entry that was still open at the close was never saved, so nothing is parked: its
+text stays on the device to copy, until «Erledigt» (`lib/keptCorrections`), and no reopen sends it.
 The device resends parked entries when the Einsatz reopens. A plain 409 on the workspace is still
 the revision conflict: test the code first. «Wieder öffnen» elsewhere comes back the same way
 (`X-Incident-Open: 1`, the same wake, the list watch, `reopenedMetaFor`) on EVERY device that
