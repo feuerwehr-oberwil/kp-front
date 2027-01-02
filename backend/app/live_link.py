@@ -114,6 +114,8 @@ class Address(_Wire):
     address: str = Field(max_length=1000)
     lat: float | None = None
     lng: float | None = None
+    #: The position is only looked up from the text. It may be used, but it is never a difference.
+    rough: bool = False
     mark: Mark = Field(default_factory=Mark)
 
 
@@ -278,10 +280,11 @@ def judge(track: Track, theirs: Address | Contact | None) -> Verdict:
 
 def settle(track: Track, verdict: Verdict, have: int) -> Track:
     """The track after the other app's state `have` was judged. What is open stays unseen, so whoever
-    types over an open question does not answer it."""
+    types over an open question does not answer it. After a restored backup only a newer state of the
+    other app is a proof: the one that is here comes from the backup too."""
     if verdict in ("theirs", "both"):
         return track
-    if verdict == "same" and track.value.mark.lost:
+    if verdict == "same" and track.value.mark.lost and have > track.seen:
         track = track.model_copy(
             update={"value": _marked(track.value, track.value.mark.model_copy(update={"lost": False}))}
         )
@@ -336,8 +339,8 @@ def same_value(a: Address | Contact, b: Address | Contact) -> bool:
 
 
 def metres(a: Address, b: Address) -> float:
-    """How far two positions are apart. 0 when one has none: then only the texts can differ."""
-    if a.lat is None or a.lng is None or b.lat is None or b.lng is None:
+    """How far two positions are apart. 0 when one has none or a rough one: then only the texts can differ."""
+    if a.rough or b.rough or a.lat is None or a.lng is None or b.lat is None or b.lng is None:
         return 0.0
     north = radians(a.lat - b.lat) * 6_371_000
     east = radians(a.lng - b.lng) * 6_371_000 * cos(radians((a.lat + b.lat) / 2))

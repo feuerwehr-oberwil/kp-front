@@ -18070,6 +18070,11 @@
             ],
             "title": "Lng"
           },
+          "rough": {
+            "type": "boolean",
+            "title": "Rough",
+            "default": false
+          },
           "mark": {
             "$ref": "#/components/schemas/Mark"
           }

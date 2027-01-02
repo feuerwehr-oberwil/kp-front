@@ -128,10 +128,10 @@ async def _present(db: AsyncSession, attendance: dict[str, Any]) -> list[Person]
 
 
 def _address(inc: Incident) -> Address | None:
-    """None without an address. A guessed pin is no position: only the text counts then."""
+    """None without an address."""
     text = (inc.address or "").strip()[:1000]
-    lat, lng = (None if axis is None or inc.address_pin == "guess" else float(axis) for axis in (inc.lat, inc.lng))
-    return Address(address=text, lat=lat, lng=lng) if text else None
+    lat, lng = (None if axis is None else float(axis) for axis in (inc.lat, inc.lng))
+    return Address(address=text, lat=lat, lng=lng, rough=inc.address_pin == "guess") if text else None
 
 
 def _contact(meta: dict[str, Any]) -> Contact:
@@ -322,7 +322,7 @@ async def _take_address(db: AsyncSession, inc: Incident, there: Address, user_id
     from .api.journal import append_system_row
 
     before = {"address": inc.address, "lat": inc.lat, "lng": inc.lng}
-    inc.address, inc.address_pin = there.address, None
+    inc.address, inc.address_pin = there.address, "guess" if there.rough else None
     at = (there.lat, there.lng) if there.lat is not None and there.lng is not None else None
     if at is None:
         # KP Rück has no place for it: a guess, or no pin. The old one would be wrong.

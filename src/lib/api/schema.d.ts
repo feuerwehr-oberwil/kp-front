@@ -5158,6 +5158,11 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+            /**
+             * Rough
+             * @default false
+             */
+            rough?: boolean;
             mark?: components["schemas"]["Mark"];
         };
         /** AdminLogin */

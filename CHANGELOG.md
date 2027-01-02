@@ -47,7 +47,8 @@ so this file – not the log – is the record of what shipped up to that point.
   Einsatzdaten say «Mit KP Rück verbunden» and can separate the two. Off until `KP_RUECK_LINK` is set here and
   `KP_FRONT_LINK` in KP Rück. Additive migration, runs on boot.
 - **People, contact, address and photos follow between the two as well.** Who KP Rück assigned stands above the Anwesenheit
-  with one tap «da», and its vehicles beside it. Another address, or a Kontaktperson, is offered and changes nothing before the tap.
+  with one tap «da», and its vehicles beside it. Another address, a moved pin or a Kontaktperson – also a deleted one – is offered
+  and changes nothing before the tap. People are matched by their Divera id, never by name.
   Photos from KP Rück stand in the Rapport, ready for the Verlauf. Names, the number and photos travel only with the link on.
 
 ### Changed

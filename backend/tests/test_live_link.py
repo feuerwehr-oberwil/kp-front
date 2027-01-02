@@ -119,6 +119,13 @@ def test_an_address_is_its_text_and_its_position():
     assert live_link.same_value(at, Address(address="Musterweg 28")), "one without a position says nothing of it"
 
 
+def test_a_looked_up_position_is_never_a_difference():
+    here = Address(address="Hauptstrasse 5", lat=47.5, lng=7.5)
+    far = here.model_copy(update={"lat": 47.51})
+    assert not live_link.same_value(here, far)
+    assert live_link.same_value(here, far.model_copy(update={"rough": True}))
+
+
 def test_a_contact_is_one_value_of_name_and_number():
     anna = Contact(name="Muster  Anna", phone="061 111 11 11")
     assert live_link.same_value(anna, Contact(name="muster anna", phone="0611111111"))
@@ -283,6 +290,7 @@ def test_after_a_restored_backup_a_value_that_differs_is_a_question():
     _exchange(a, b)
     a.value, a.track, _out, a.have, a.theirs = backup
     a.track = live_link.lose(a.track, a.out + 1)
+    assert a.judge() == "same"  # the other app's state in the backup agrees, and proves nothing
     assert _exchange(a, b) == ("both", "both") and b.value.name == "Beat"
 
 
