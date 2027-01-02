@@ -755,6 +755,9 @@ function mergeReportMeta(
     // lands), a hand-typed Zurück stays protected.
     const baseRow = new Map(b.map((r) => [r.id, r]))
     const asCleared = (r: HasId, other: HasId | undefined): HasId => {
+      // the server moved the times to another Einsatz (backend · vehicle_reassign): not a person's
+      // «clear», so a row typed by hand meanwhile stays whole
+      if (other?.manual && asRecord(r.gps).movedTo) return { ...other, gps: r.gps }
       const { ausgerueckt: _a, vorOrt: _v, zurueck: _z, alarmedAt: _g, manual: _m, ...rest } = r
       return other?.manual ? { ...rest, manual: true } : rest
     }

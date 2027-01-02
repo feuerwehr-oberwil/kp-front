@@ -1137,6 +1137,17 @@ describe('mergeWorkspace — reportMeta Zeiten grid', () => {
     }
   })
 
+  it('a time typed while the server moved the vehicle to another Einsatz stays, whoever merges', () => {
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z' }] } }
+    const gps = { zone: 'away', fahrten: 0, movedTo: 'x' }
+    const moved = { reportMeta: { fahrzeuge: [{ id: 'tlf', gps }] } }
+    const typed = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:04:00Z', manual: true }] } }
+    for (const [m, t] of [[typed, moved], [moved, typed]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', ausgerueckt: '2026-12-12T03:04:00Z', manual: true, gps }])
+    }
+  })
+
   it('clearing the only time of a machine row keeps a time the other side typed, protected', () => {
     const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z' }] } }
     const cleared = { reportMeta: { fahrzeuge: [] } }

@@ -168,3 +168,18 @@ async def test_later_milestones_of_the_alarm_follow_the_vehicle(client, db_sessi
     assert (await _vehicle(db_session, guessed))["vorOrt"]
     assert await report(zurueck=(LEFT + timedelta(minutes=40)).isoformat()) == 1
     assert (await _vehicle(db_session, guessed))["zurueck"]
+
+
+async def test_of_two_einsaetze_side_by_side_the_closer_one_gets_the_times(db_session, einsaetze):
+    guessed, real = einsaetze
+    beside = [
+        Incident(title=f"Nebenan {i}", source="manual", status="offen", lat=REAL[0] + d, lng=REAL[1])
+        for i, d in enumerate((0.0009, -0.0009))
+    ]
+    db_session.add_all(beside)
+    await db_session.commit()
+    await _tick(db_session, DEPOT, LEFT)
+    assert await _stay(db_session, REAL, LEFT + timedelta(minutes=5)) == 1
+    assert (await _vehicle(db_session, real))["ausgerueckt"] == LEFT.isoformat()
+    for other in beside:
+        assert "ausgerueckt" not in await _vehicle(db_session, other)

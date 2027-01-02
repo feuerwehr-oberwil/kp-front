@@ -7,6 +7,7 @@ Einsatz, the two times move there.
 
 * Moved: the automatic times of a vehicle that was never on scene at the Einsatz that holds them.
   A row typed by hand (`manual`) keeps its times, on both sides.
+* Both Einsätze need a coordinate: without one nobody can say the vehicle was not there.
 * The old Einsatz keeps `gps.movedTo` on the vehicle's row: a milestone that still comes in for it
   (the later «zurück», a repeated delivery) goes to the new Einsatz (api/alarms · milestones).
   An arrival at the old Einsatz after all rewrites the `gps` block and ends that.
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
 
 from . import vehicle_presence as vp
+from .geo_util import haversine_m
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,23 +104,34 @@ async def correct_by_arrival(db: AsyncSession, positions: list[VehiclePosition],
     from .deployment_config import read_config
     from .models import Incident
 
-    active = [i.id for i in await vp.active_incidents(db, now)]
+    active = await vp.active_incidents(db, now)
     standing = [
-        (str(iid), p, st)
-        for iid in active
-        for p in positions
-        if (st := vp._state.get((str(iid), p.device_id))) is not None and st.zone == "scene" and st.pending is None
+        (str(i.id), p, st)
+        # of two Einsätze side by side, the one it stands closer to gets the times
+        for i, p in sorted(
+            ((i, p) for i in active for p in positions),
+            key=lambda ip: haversine_m(ip[0].lat, ip[0].lng, ip[1].latitude, ip[1].longitude),
+        )
+        if (st := vp._state.get((str(i.id), p.device_id))) is not None and st.zone == "scene" and st.pending is None
     ]
     if len(active) < 2 or not standing:
         return 0
     fleet = (await read_config(db)).fleet.vehicles
-    found = (await db.execute(select(Incident.id, Incident.map_workspace_json).where(Incident.id.in_(active)))).all()
+    found = (
+        await db.execute(
+            select(Incident.id, Incident.map_workspace_json).where(Incident.id.in_([i.id for i in active]))
+        )
+    ).all()
     blobs = {str(iid): ws for iid, ws in found}
     moved = 0
     for here, p, st in standing:
         vehicle = vp.fleet_vehicle_for(p, fleet)
         if vehicle is None or not any(_row(ws, vehicle).get("ausgerueckt") for iid, ws in blobs.items() if iid != here):
             continue
+        if _row(blobs[here], vehicle).get("manual") and any(
+            str(moved_to(ws, vehicle)) == here for ws in blobs.values()
+        ):
+            continue  # its departure is found already; the typed row does not show it
         since = await _on_scene_since(db, here, p.device_id)
         if since is None or (st.n == 0 and now - since < BASELINE_HOLD):
             continue
@@ -154,18 +167,18 @@ async def _move(
         return False
     title = both[new_id].title
     old, new = (_row(both[i].map_workspace_json, vehicle) for i in (old_id, new_id))
-    left = belongs_elsewhere(old, new, since)
-    if left is None:  # somebody typed or cleared a time since the look above
+    if belongs_elsewhere(old, new, since) is None:  # somebody typed or cleared a time since the look above
         return False
     times = {f: old[f] for f, _ in MOVED_FIELDS if old.get(f)}
     kept = {k: v for k, v in old.items() if k not in times}
     kept["gps"] = {"zone": "away", "fahrten": 0, "movedTo": str(new_id)}
     await cas_workspace(db, old_id, lambda ws: (_with_row(ws, kept), True))
-    text = f"{label} nicht hier: «ausgerückt {_time_of_day(left)}» gehört zum Einsatz «{title}»"
+    said = [(verb, at) for field, verb in MOVED_FIELDS if (at := vp.parse_time(times.get(field)))]
+    what = " und ".join(f"«{verb} {_time_of_day(at)}»" for verb, at in said)
+    text = f"{label} nicht hier: {what} {'gehören' if len(said) > 1 else 'gehört'} zum Einsatz «{title}»"
     await append_system_row(db, old_id, icon="truck", text=text)
     if not new.get("manual"):
         await cas_workspace(db, new_id, lambda ws: (_with_row(ws, {"id": vehicle, **new, **times}), True))
-        for field, verb in MOVED_FIELDS:
-            if at := vp.parse_time(times.get(field)):
-                await append_system_row(db, new_id, icon="truck", text=f"{label} {verb} {_time_of_day(at)}", at=at)
+        for verb, at in said:
+            await append_system_row(db, new_id, icon="truck", text=f"{label} {verb} {_time_of_day(at)}", at=at)
     return True

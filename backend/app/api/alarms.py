@@ -524,7 +524,9 @@ async def _apply_where_moved(
     db: AsyncSession, incident_id: uuid.UUID, payload: MilestonesIn, vehicle_labels: dict[str, str]
 ) -> int:
     """The milestones of the vehicles that stand at another Einsatz than the alarm's
-    (app/vehicle_reassign): applied and written there. Returns how many changed something."""
+    (app/vehicle_reassign): applied and written there. Returns how many changed something.
+    ⚠️ Commits before each of them: the alarm's Einsatz and then another one, locked in one
+    transaction, could deadlock with an observer that walks them by id."""
     from ..vehicle_reassign import moved_to
     from .journal import append_system_row
 
@@ -536,6 +538,7 @@ async def _apply_where_moved(
         target = moved_to(ws, v.id)
         if target is None or await db.get(Incident, target) is None:
             continue
+        await db.commit()
         only = MilestonesIn(divera_id=payload.divera_id, vehicles=[v])
         changed, rows = await _apply_and_store(db, target, only, {}, vehicle_labels)
         applied += changed
@@ -631,7 +634,6 @@ async def milestones(
     # Server-side blob write: bumps the rev so polling clients pick it up and merge.
     # A racing client PUT can win LWW on these keys; the next milestone heals it.
     changed, journal_texts = await _apply_and_store(db, inc.id, payload, group_labels, vehicle_labels)
-    elsewhere = await _apply_where_moved(db, inc.id, payload, vehicle_labels)
 
     # «No geocoder hit fits» is about the alarm's own address: an alarm attached to another
     # Einsatz brings its times there, never its address verdict. Before the origin below: the
@@ -658,4 +660,5 @@ async def milestones(
         for text, at in journal_texts:
             await append_system_row(db, inc.id, icon="truck", text=text, at=at)
         await db.flush()
+    elsewhere = await _apply_where_moved(db, inc.id, payload, vehicle_labels)
     return MilestonesOut(incident_id=inc.id, applied=changed + elsewhere)
