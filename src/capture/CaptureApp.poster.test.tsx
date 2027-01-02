@@ -306,19 +306,28 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     await waitFor(() => expect(screen.queryByText(C.photoWaiting)).toBeNull())
   })
 
-  it('a tap on a photo opens it large, and one that did not load offers no tap', async () => {
+  it('a saved photo is read with the poster token and opens large; one that did not load offers no tap', async () => {
     photoStore()
     vi.spyOn(captureApi, 'uploadPhoto').mockResolvedValue({ id: 'm1', url: '/api/media/m1' })
+    const read = vi.spyOn(captureApi, 'photo').mockResolvedValue(new Blob(['jpeg']))
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:saved')
     render(<CaptureApp />)
     pick(await photosOpen())
     await waitFor(() => expect(workspace.attachments).toHaveLength(1))
     await waitFor(() => expect(screen.queryByText(C.photoWaiting)).toBeNull())
+    expect(read).toHaveBeenCalledWith('posterTesttoken01', 'i1', 'm1', expect.any(AbortSignal))
     const thumb = screen.getByRole<HTMLButtonElement>('button', { name: appConfig.copy.preflight.attachmentsOpen })
+    await waitFor(() => expect(thumb.disabled).toBe(false))
     fireEvent.click(thumb)
-    expect(document.querySelector('.photo-view-img')?.getAttribute('src')).toBe('/api/media/m1')
+    expect(document.querySelector('.photo-view-img')?.getAttribute('src')).toBe('blob:saved')
     fireEvent.click(document.querySelector('.photo-view .ctx-x')!)
     fireEvent.error(thumb.querySelector('img')!)
     expect(thumb.disabled).toBe(true)
+    read.mockRejectedValue(new CaptureError(404, ''))
+    reload()
+    await photosOpen()
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: appConfig.copy.preflight.attachmentsOpen }).disabled).toBe(true)
   })
 
   it('a photo that is uploaded but not recorded stays in sight until its Beilage is saved', async () => {

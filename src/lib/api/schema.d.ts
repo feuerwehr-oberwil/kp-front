@@ -2133,6 +2133,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/capture/incidents/{incident_id}/media/{media_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Capture Get Media
+         * @description One photo of the Rapport («Fotos» on the poster), for a phone without a login.
+         *
+         *     Only a photo of this incident that its `attachments` name: not the Verlauf's, no audio, no
+         *     Datei. Everything else is the same 404.
+         */
+        get: operations["capture_get_media_api_capture_incidents__incident_id__media__media_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capture/incidents/{incident_id}/journal": {
         parameters: {
             query?: never;
@@ -15166,6 +15189,40 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_get_media_api_capture_incidents__incident_id__media__media_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-capture-token"?: string | null;
+            };
+            path: {
+                media_id: string;
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

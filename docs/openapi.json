@@ -7048,6 +7048,74 @@
         }
       }
     },
+    "/api/capture/incidents/{incident_id}/media/{media_id}": {
+      "get": {
+        "tags": [
+          "capture"
+        ],
+        "summary": "Capture Get Media",
+        "description": "One photo of the Rapport («Fotos» on the poster), for a phone without a login.\n\nOnly a photo of this incident that its `attachments` name: not the Verlauf's, no audio, no\nDatei. Everything else is the same 404.",
+        "operationId": "capture_get_media_api_capture_incidents__incident_id__media__media_id__get",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "x-capture-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Capture-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/capture/incidents/{incident_id}/journal": {
       "get": {
         "tags": [

@@ -1,4 +1,4 @@
-// The poster's photos on their way to the server. Each one is stored on the phone before its upload
+// The poster's photos: on their way to the server, and read back (useSavedPhoto). Each one is stored on the phone before its upload
 // (lib/mediaQueue – the editor's own queue) and leaves it once its Beilage is saved: a photo taken
 // here may exist nowhere else.
 
@@ -102,6 +102,22 @@ export function useWaitingPhotos({ token, incidentId, link, onGone }: {
   }
 
   return { waiting, unkept, failed, sending, send, add }
+}
+
+/** A photo that is saved already, as an object URL for as long as it is shown. Undefined while it loads
+ *  and when it cannot be had; the next visit of the page asks again. */
+export function useSavedPhoto(token: string, incidentId: string, url: string) {
+  const [src, setSrc] = useState<string>()
+  const mediaId = url.slice(url.lastIndexOf('/') + 1)
+  useEffect(() => {
+    const ctl = new AbortController()
+    let made: string | undefined
+    captureApi.photo(token, incidentId, mediaId, ctl.signal).then((blob) => {
+      if (!ctl.signal.aborted) setSrc(made = URL.createObjectURL(blob))
+    }).catch(() => { /* stays undefined */ })
+    return () => { ctl.abort(); if (made) URL.revokeObjectURL(made) }
+  }, [token, incidentId, mediaId])
+  return src
 }
 
 /** «Foto schaden.jpg», for the list of what did not arrive. */
