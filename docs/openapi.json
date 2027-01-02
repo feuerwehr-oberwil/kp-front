@@ -25940,6 +25940,13 @@
             "type": "array",
             "title": "Alarms"
           },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorPosition"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
           "events": {
             "items": {
               "$ref": "#/components/schemas/MonitorEvent"
@@ -26020,6 +26027,7 @@
         "type": "object",
         "required": [
           "alarms",
+          "positions",
           "events",
           "news",
           "feed",
@@ -26030,6 +26038,36 @@
           "map_key"
         ],
         "title": "MonitorOut"
+      },
+      "MonitorPosition": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "lng": {
+            "type": "number",
+            "title": "Lng"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "lng",
+          "lat",
+          "at"
+        ],
+        "title": "MonitorPosition",
+        "description": "Where a vehicle's tracker last saw it, outside the Magazin."
       },
       "MonitorReady": {
         "properties": {

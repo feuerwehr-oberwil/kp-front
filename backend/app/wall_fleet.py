@@ -2,10 +2,10 @@
 
 The times come from the Einsatz (``reportMeta.fahrzeuge``: the milestone webhook, the server's GPS
 presence and what the crew typed). For a vehicle without any time the tracker can say that it stands at
-the Magazin. ⚠️ It says so only while the tracker is connected: an old position is not «im Magazin», and
-no time at all is «not known», never «has not left».
+the Magazin. ⚠️ No time and no usable position is «not known», never «has not left». The live position of
+each vehicle outside the Magazin is on the maps (:func:`on_the_road`).
 
-The monitor never waits for the tracking server: :func:`at_station` answers from memory and asks in the
+The monitor never waits for the tracking server: :func:`_positions` answers from memory and asks in the
 background.
 """
 
@@ -27,8 +27,9 @@ logger = logging.getLogger(__name__)
 REFRESH_SECONDS = 15
 #: An answer older than this no longer says where a vehicle is.
 MAX_AGE_SECONDS = 120
-#: A tracker can stay connected without a place of its own: an older fix is no proof.
-MAX_FIX_AGE = timedelta(minutes=10)
+#: A tracker on a parked vehicle sleeps and reports once an hour; it wakes when the vehicle moves. So a fix
+#: counts for that hour and a margin, connected or not.
+MAX_FIX_AGE = timedelta(minutes=75)
 #: The Magazin's forecourt belongs to it, the street behind it does not.
 AT_STATION_M = 80.0
 
@@ -45,6 +46,15 @@ class MonitorVehicle(BaseModel):
     state: Literal["left", "on_scene", "back", "station"] | None
     #: since when; None for «station»
     at: datetime | None
+
+
+class MonitorPosition(BaseModel):
+    """Where a vehicle's tracker last saw it, outside the Magazin."""
+
+    label: str
+    lng: float
+    lat: float
+    at: datetime
 
 
 _last: tuple[float, list[VehiclePosition]] | None = None
@@ -78,19 +88,33 @@ def _positions() -> list[VehiclePosition]:
     return _last[1] if _last and clock - _last[0] < MAX_AGE_SECONDS else []
 
 
-def at_station(station: LngLat | None, fleet: list[FleetVehicle]) -> set[str]:
-    """The ids of the vehicles whose connected tracker stands at the Magazin."""
-    if station is None or not fleet:
-        return set()
+def _fixes(fleet: list[FleetVehicle]) -> dict[str, VehiclePosition]:
+    """The usable position of each of the station's vehicles, by its id."""
     oldest = datetime.now(UTC) - MAX_FIX_AGE
     return {
-        vehicle
-        for p in _positions()
-        if p.status == "online"
-        and _utc(p.last_update) > oldest
-        and haversine_m(p.latitude, p.longitude, station[1], station[0]) <= AT_STATION_M
-        and (vehicle := fleet_vehicle_for(p, fleet))
+        vehicle: p
+        for p in (_positions() if fleet else [])
+        if _utc(p.last_update) > oldest and (vehicle := fleet_vehicle_for(p, fleet))
     }
+
+
+def _stands_at(station: LngLat | None, p: VehiclePosition) -> bool:
+    return station is not None and haversine_m(p.latitude, p.longitude, station[1], station[0]) <= AT_STATION_M
+
+
+def at_station(station: LngLat | None, fleet: list[FleetVehicle]) -> set[str]:
+    """The ids of the vehicles whose tracker stands at the Magazin."""
+    return {vehicle for vehicle, p in _fixes(fleet).items() if _stands_at(station, p)}
+
+
+def on_the_road(station: LngLat | None, fleet: list[FleetVehicle]) -> list[MonitorPosition]:
+    """The live position of every vehicle that is not at the Magazin."""
+    label = {v.id: v.label for v in fleet}
+    return [
+        MonitorPosition(label=label[vehicle], lng=p.longitude, lat=p.latitude, at=_utc(p.last_update))
+        for vehicle, p in _fixes(fleet).items()
+        if not _stands_at(station, p)
+    ]
 
 
 def vehicles(workspace: Any, fleet: list[FleetVehicle], here: set[str]) -> list[MonitorVehicle]:

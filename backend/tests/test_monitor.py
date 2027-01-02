@@ -643,14 +643,17 @@ async def test_each_vehicle_shows_the_last_thing_known_and_silence_is_not_known(
     )
     await db_session.commit()
     monkeypatch.setattr(wall_fleet, "fleet_source", lambda: "fake")
-    # the MaWa's tracker is gone: its last place is no proof. The TraWa is somewhere else.
+    # a parked tracker sleeps between its hourly reports (MoWa). The MaWa's is silent for longer: its last
+    # place is no proof. The TraWa is somewhere else.
     trackers = [
-        _tracker("mowa", "online", 47.5102),
-        _tracker("mawa", "offline", 47.51),
+        _tracker("mowa", "offline", 47.5102, timedelta(minutes=55)),
+        _tracker("mawa", "online", 47.51, wall_fleet.MAX_FIX_AGE),
         _tracker("trawa", "online", 47.52),
     ]
     monkeypatch.setattr(wall_fleet, "fake_positions", trackers)
-    (alarm,) = (await terminal.get("/api/monitor")).json()["alarms"]
+    wall = (await terminal.get("/api/monitor")).json()
+    (alarm,) = wall["alarms"]
+    assert [(p["label"], p["lat"]) for p in wall["positions"]] == [("TraWa", 47.52)]
     assert [(v["label"], v["state"]) for v in alarm["vehicles"]] == [
         ("TLF", "on_scene"),
         ("Pio", "on_scene"),

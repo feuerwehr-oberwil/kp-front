@@ -1,8 +1,8 @@
 // The Einsatzort on the wall monitor and the way there from the Magazin, no input. A chunk of its own: the
 // screen itself stands without waiting for MapLibre.
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import type { StyleSpecification } from 'maplibre-gl'
-import Map, { Layer, Marker, Source } from 'react-map-gl/maplibre'
+import Map, { Layer, Marker, Source, useMap } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
@@ -10,7 +10,8 @@ import { appConfig } from '../config/appConfig'
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, MAP_GLYPHS, labelLayers } from '../lib/basemapLabels'
 import { cartoRasterTiles } from '../lib/carto'
 import { mapLocale } from '../lib/mapLocale'
-import { routeBounds, type MonitorAlarm, type MonitorRoute } from '../lib/monitor'
+import { cx } from '../lib/cx'
+import { routeBounds, type LiveVehicle, type MonitorAlarm, type MonitorRoute } from '../lib/monitor'
 import s from './Monitor.module.css'
 
 // ⚠️ Not on a half: tiles of 256 px change their level there, and at 16.5 MapLibre asked for one
@@ -61,8 +62,35 @@ function Pin({ lng, lat, n }: { lng: number; lat: number; n?: string }) {
   )
 }
 
+const LIVE_TONE = { left: s.liveLeft, on_scene: s.liveOnScene, back: undefined, station: undefined }
+
+/** The vehicles where they are now: a dot on the spot, the name below it. Names that would cover each other
+ *  stand one below the other. */
+function Live({ vehicles }: { vehicles: LiveVehicle[] }) {
+  const { current: map } = useMap()
+  if (!map) return null
+  const size = Math.max(17, Math.min(window.innerWidth * 0.0135, window.innerHeight * 0.024))
+  const line = size * 1.9
+  const taken: { x: number; y: number; w: number }[] = []
+  return vehicles.map((v) => {
+    const { x, y } = map.project([v.lng, v.lat])
+    const w = size * (v.label.length * 0.7 + 1.5)
+    let top = y + size * 0.7
+    while (taken.some((t) => Math.abs(t.x - x) < (t.w + w) / 2 && Math.abs(t.y - top) < line)) top += line / 4
+    taken.push({ x, y: top, w })
+    return (
+      <Fragment key={v.label}>
+        <Marker longitude={v.lng} latitude={v.lat} anchor="center"><i className={cx(s.liveDot, v.state && LIVE_TONE[v.state])} /></Marker>
+        <Marker longitude={v.lng} latitude={v.lat} anchor="top" offset={[0, top - y]}>
+          <span className={cx(s.live, v.state && LIVE_TONE[v.state])} style={{ fontSize: size }}>{v.label}</span>
+        </Marker>
+      </Fragment>
+    )
+  })
+}
+
 /** All open Einsätze at once, each with the number of its row. A new one frames the map again. */
-export function PlacesMap({ places, mapKey }: { places: { n: number; lng: number; lat: number }[]; mapKey: string | null }) {
+export function PlacesMap({ places, mapKey, live }: { places: { n: number; lng: number; lat: number }[]; mapKey: string | null; live: LiveVehicle[] }) {
   const style = useMemo(() => (mapKey ? kpStyle(mapKey) : FREE_STYLE), [mapKey])
   // two alarms for one address share a pin, which has both numbers
   const pins = new globalThis.Map<string, { lng: number; lat: number; n: string }>()
@@ -74,14 +102,15 @@ export function PlacesMap({ places, mapKey }: { places: { n: number; lng: number
       initialViewState={{ bounds: routeBounds(points, points[0]), fitBoundsOptions: { padding: { top: pinRoom(), bottom: 40, left: 60, right: 60 }, maxZoom: ZOOM } }}>
       <QuietAttributionControl />
       {[...pins.values()].map((p) => <Pin key={p.n} {...p} />)}
+      <Live vehicles={live} />
     </Map>
   )
 }
 
 const ROUND = { 'line-cap': 'round' as const, 'line-join': 'round' as const }
 
-export default function MonitorMap({ lng, lat, route, mapKey, hydrants, half = false }: {
-  lng: number; lat: number; route: MonitorRoute | null; mapKey: string | null
+export default function MonitorMap({ lng, lat, route, mapKey, live, hydrants, half = false }: {
+  lng: number; lat: number; route: MonitorRoute | null; mapKey: string | null; live: LiveVehicle[]
   /** the close-up: the place and these hydrants instead of the whole way */
   hydrants?: MonitorAlarm['hydrants']
   /** two alarms share the screen: less room around the way */
@@ -112,6 +141,7 @@ export default function MonitorMap({ lng, lat, route, mapKey, hydrants, half = f
       )}
       {hydrants?.map(([x, y]) => <Marker key={`${x} ${y}`} longitude={x} latitude={y} anchor="center"><span className={s.hydrant}>H</span></Marker>)}
       <Pin lng={lng} lat={lat} />
+      <Live vehicles={live} />
     </Map>
   )
 }

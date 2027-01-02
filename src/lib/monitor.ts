@@ -11,6 +11,7 @@ export type MonitorEvent = Out<'MonitorEvent'>
 export type MonitorWeather = Out<'MonitorWeather'>
 export type MonitorRoute = Out<'MonitorRoute'>
 export type MonitorVehicle = Out<'MonitorVehicle'>
+export type MonitorPosition = Out<'MonitorPosition'>
 
 export const MONITOR_PATH = '/monitor'
 
@@ -42,6 +43,24 @@ export type OpenPlace = { n: number; alarm: MonitorAlarm; vehicles: MonitorVehic
 
 const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
+/** The last report of each vehicle over these alarms, and the alarm it belongs to. */
+export function lastReports(alarms: MonitorAlarm[]): { alarm: MonitorAlarm; vehicle: MonitorVehicle }[] {
+  const last = new Map<string, { alarm: MonitorAlarm; vehicle: MonitorVehicle; at: number }>()
+  for (const alarm of alarms) for (const vehicle of alarm.vehicles) {
+    const at = vehicle.at ? Date.parse(vehicle.at) : NaN
+    if (at >= (last.get(vehicle.label)?.at ?? 0)) last.set(vehicle.label, { alarm, vehicle, at })
+  }
+  return [...last.values()]
+}
+
+/** A vehicle on the map: where its tracker sees it now, and what it last reported. */
+export type LiveVehicle = Pick<MonitorPosition, 'label' | 'lng' | 'lat'> & { state: MonitorVehicle['state'] }
+
+export function liveVehicles(positions: MonitorPosition[], alarms: MonitorAlarm[]): LiveVehicle[] {
+  const reports = lastReports(alarms)
+  return positions.map(({ label, lng, lat }) => ({ label, lng, lat, state: reports.find((r) => r.vehicle.label === label)?.vehicle.state ?? null }))
+}
+
 /** The open Einsätze as numbered places, the oldest first so that a new one renumbers none, or null while they
  *  are few. A vehicle stands at one place, where it was reported last. Of too many places the oldest ones have
  *  no row, but never one that is not on the map. */
@@ -49,12 +68,7 @@ export function openPlaces(alarms: MonitorAlarm[]): { places: OpenPlace[]; rows:
   const same = alarms.filter((a) => a.is_exercise === alarms[0].is_exercise)
   if (same.length < MANY) return null
   same.sort((a, b) => Date.parse(a.alarmed_at) - Date.parse(b.alarmed_at))
-  const last = new Map<string, { alarm: MonitorAlarm; vehicle: MonitorVehicle; at: number }>()
-  for (const alarm of same) for (const vehicle of alarm.vehicles) {
-    const at = vehicle.at ? Date.parse(vehicle.at) : NaN
-    if (at >= (last.get(vehicle.label)?.at ?? 0)) last.set(vehicle.label, { alarm, vehicle, at })
-  }
-  const reports = [...last.values()]
+  const reports = lastReports(same)
   const places = same.map((alarm, i) => {
     const { order, lines } = readAlarmText(alarm.text)
     return {

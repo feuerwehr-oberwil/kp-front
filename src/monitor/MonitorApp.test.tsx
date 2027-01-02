@@ -8,7 +8,7 @@ import { MONITOR_STALE_MS } from '../lib/useMonitor'
 import MonitorApp from './MonitorApp'
 
 vi.mock('../lib/monitor', async () => ({ ...await vi.importActual<object>('../lib/monitor'), fetchMonitor: vi.fn() }))
-vi.mock('./MonitorMap', () => ({ default: () => <div data-testid="map" />, PlacesMap: ({ places }: { places: { n: number }[] }) => <div data-testid="places">{places.map((p) => p.n).join(' ')}</div> }))
+vi.mock('./MonitorMap', () => ({ default: () => <div data-testid="map" />, PlacesMap: ({ places, live }: { places: { n: number }[]; live: { label: string; state: string | null }[] }) => <div data-testid="places">{[...places.map((p) => p.n), ...live.map((v) => `${v.label}:${v.state}`)].join(' ')}</div> }))
 
 const C = appConfig.copy.monitor
 const NOW = new Date('2026-12-28T03:14:00')
@@ -20,7 +20,7 @@ const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   categories: [], route: null, vehicles: [], hydrants: [], ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
-  alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, alarm_path: null, ready: null, embed: null, weather: null, map_key: null, ...over,
+  alarms: [], positions: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, alarm_path: null, ready: null, embed: null, weather: null, map_key: null, ...over,
 })
 const show = async (data: MonitorData) => {
   vi.mocked(fetchMonitor).mockResolvedValue(data)
@@ -48,7 +48,7 @@ describe('the wall monitor', () => {
       alarm({ id: 'b', alarmed_at: at(9), address: 'Dorfplatz 1, Musterdorf' }),
       alarm({ id: 'a', alarmed_at: at(20), vehicles: [{ label: 'Pio', state: 'on_scene', at: at(5) }], lat: null, lng: null }),
       alarm({ id: 'x', title: 'Probealarm', is_exercise: true }),
-    ] }))
+    ], positions: [{ label: 'Pio', lng: 7.5, lat: 47.5, at: at(0) }, { label: 'TraWa', lng: 7.51, lat: 47.5, at: at(0) }] }))
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('3 offene Einsätze')
     const rows = [...screen.getAllByRole('list')[0].children].map((li) => li.textContent)
     expect(rows).toEqual([
@@ -56,7 +56,7 @@ describe('the wall monitor', () => {
       '2Dorfplatz 103:05 · Brand mittel · RauchAusrückenTLF, Hubretter',
       '3Hallenrain 2003:13 · Wasseroffen',
     ])
-    expect(screen.getByTestId('places').textContent).toBe('2 3')
+    expect(screen.getByTestId('places').textContent).toBe('2 3 Pio:on_scene TraWa:null')
     expect(screen.getByText('Probealarm')).toBeTruthy()
   })
 

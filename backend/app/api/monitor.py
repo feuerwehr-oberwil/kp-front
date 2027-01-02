@@ -86,6 +86,8 @@ class MonitorReady(BaseModel):
 
 class MonitorOut(BaseModel):
     alarms: list[MonitorAlarm]
+    #: the vehicles outside the Magazin, for the maps; empty while no alarm runs
+    positions: list[wall_fleet.MonitorPosition]
     events: list[MonitorEvent]
     news: list[MonitorNews]
     #: None = no alerting system that answers, so there is no connection and nobody to count
@@ -195,8 +197,10 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
     document = (await stored_document(db))[0]
     config = document.monitor
     events, news = wall.board(now) if wall else ([], [])
+    alarms = await _alarms(db, wall, config, document.fleet.vehicles, now)
     return MonitorOut(
-        alarms=await _alarms(db, wall, config, document.fleet.vehicles, now),
+        alarms=alarms,
+        positions=wall_fleet.on_the_road(config.station, document.fleet.vehicles) if alarms else [],
         events=events,
         news=news,
         feed=await wall.feed(db, now) if wall else None,
