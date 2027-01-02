@@ -349,3 +349,5 @@ added  # unused variable (app/api/changes.py)
 as_of  # unused variable (app/schemas.py) – KpRueckLinkOut
 conflict  # unused variable (app/schemas.py) – KpRueckContact
 contact_from_rueck_at  # unused variable (app/schemas.py) – KpRueckDetails
+moved_m  # unused variable (app/schemas.py) – KpRueckAddress
+same_person  # unused function (app/live_link.py): KP Rück matches by it
