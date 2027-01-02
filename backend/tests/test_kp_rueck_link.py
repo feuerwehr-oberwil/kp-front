@@ -101,8 +101,10 @@ async def _say(client, body: dict) -> dict:
 
 
 async def _seen(client) -> dict | None:
+    """What the devices show of the link: nothing while it only asks."""
     (row,) = (await client.get("/api/incidents")).json()
-    return row["kp_rueck_link"]
+    link = row["kp_rueck_link"]
+    return link if link and link["status"] != "asking" else None
 
 
 async def _rows(db) -> list[str]:
@@ -310,6 +312,30 @@ async def test_the_devices_count_goes_along(signed_in, db_session, rueck):
     assert state and state.report and state.leader
     assert (state.report.open, state.leader.name) == (3, "Muster Anna")
     assert (await _seen(signed_in) or {})["report_open"] == 3
+
+
+async def test_what_a_device_derived_before_the_connection_goes_along(signed_in, db_session, rueck, monkeypatch):
+    """KP Rück is off, a leader is drawn on the Lage, and everybody leaves the Einsatz."""
+    inc = await _open(signed_in, db_session)
+    rueck.answer = {"status": "unknown"}
+    await rueck.tick()
+    (listed,) = (await signed_in.get("/api/incidents")).json()
+    assert listed["kp_rueck_link"]["status"] == "asking"
+    body = {"report_open": 3, "leader": "Muster Anna"}
+    assert (await signed_in.put(f"/api/incidents/{inc}/kp-rueck-link/derived", json=body)).status_code == 204
+    await _say(signed_in, _from_rueck(inc, state={"number": 7}))
+    await rueck.tick(40)
+    state = rueck.got[-1].state
+    assert state and state.report and state.leader
+    assert (state.report.open, state.leader.name) == (3, "Muster Anna")
+
+    await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": True})
+    (listed,) = (await signed_in.get("/api/incidents")).json()
+    assert listed["kp_rueck_link"] is None
+    monkeypatch.setattr(settings, "kp_rueck_link", "")
+    await signed_in.patch(f"/api/incidents/{inc}", json={"is_exercise": False})
+    (listed,) = (await signed_in.get("/api/incidents")).json()
+    assert listed["kp_rueck_link"] is None
 
 
 async def test_a_card_that_is_gone_ends_the_connection_and_it_asks_again(signed_in, db_session, rueck):

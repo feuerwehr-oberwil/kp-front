@@ -311,8 +311,9 @@ AddressPin = Literal["guess", "no_fit"]
 class KpRueckLinkOut(BaseModel):
     """The live link of an Einsatz to its card in KP Rück (app/kp_rueck_link.py)."""
 
+    #: asking: not connected yet; the devices say already what only they derive, and show nothing of it.
     #: paused: KP Rück runs on its box at the moment. released: «Verbindung lösen».
-    status: Literal["linked", "paused", "released"]
+    status: Literal["asking", "linked", "paused", "released"]
     number: int | None = None
     #: when KP Rück was heard last, and whether that is too long ago
     as_of: datetime | None = None

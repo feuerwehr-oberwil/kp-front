@@ -23811,6 +23811,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "asking",
               "linked",
               "paused",
               "released"

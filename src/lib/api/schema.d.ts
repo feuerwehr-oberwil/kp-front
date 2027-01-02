@@ -7453,7 +7453,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "linked" | "paused" | "released";
+            status: "asking" | "linked" | "paused" | "released";
             /** Number */
             number?: number | null;
             /** As Of */

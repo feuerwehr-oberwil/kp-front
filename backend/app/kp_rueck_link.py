@@ -512,7 +512,7 @@ def _out(link: KpRueckLink, inc: Incident, now: datetime) -> KpRueckLinkOut | No
     if link.released:
         return KpRueckLinkOut(status="released", number=link.card_number)
     if link.card_id is None:
-        return None
+        return KpRueckLinkOut(status="asking")
     state = _state(link)
     closed_there = state is not None and state.closed_at is not None
     ended = closed_there and not inc.is_open
