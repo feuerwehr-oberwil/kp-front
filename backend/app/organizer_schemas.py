@@ -10,6 +10,7 @@ producer left out stays out, a default here is never sent. A field without a def
 there. A key the model does not name is DROPPED without an error — name every key.
 """
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -150,3 +151,43 @@ class OrganizerVisitListDeleteOut(BaseModel):
 
     ref: str
     deleted: bool
+
+
+# --- map layers --------------------------------------------------------------------------------
+
+
+class OrganizerMapFileOut(BaseModel):
+    """One stored file of the map. ``updated_at`` is when this station last stored it."""
+
+    dataset_id: str
+    version: int
+    updated_at: datetime
+    size: int | None
+
+
+class OrganizerMapLayerOut(BaseModel):
+    """One map layer as the station configured it (``ReferenceLayerConfig``): either ``tiles`` of a
+    map service, or ``file``."""
+
+    id: str
+    group: str | None
+    label: str | None
+    kind: Literal["wms", "wmts", "geojson"] | None
+    tiles: list[str] | None
+    file: OrganizerMapFileOut | None
+    vectorKind: str | None
+    symbol: str | None
+    color: str | None
+    nightColor: str | None
+    opacity: float | None
+    maxzoom: float | None
+    attribution: str | None
+    autoActivate: list[str] | None
+
+
+class OrganizerMapLayersOut(BaseModel):
+    """The layers, and the slices of swisstopo's offline maps (``map:base``, ``map:photo``) this
+    server holds for the station's area (app/offline_map describes their form)."""
+
+    layers: list[OrganizerMapLayerOut]
+    maps: list[OrganizerMapFileOut]

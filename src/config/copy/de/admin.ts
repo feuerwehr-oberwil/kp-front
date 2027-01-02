@@ -328,6 +328,7 @@ export const adminCopy = {
         speech: { title: 'Sprachnotizen', on: 'Spracherkennung', off: 'Nur Ton', onDetail: 'Sprachnotizen werden zu Text.', offDetail: 'Sprachnotizen bleiben Aufnahmen.' },
         basemap: { title: 'Basiskarte', on: 'CARTO mit Schlüssel', off: 'CARTO ohne Schlüssel', onDetail: 'Die Karte läuft über das eigene Konto.', offDetail: 'Die Karte läuft über den freien Zugang.' },
         visits: { title: 'Objektbesuche', on: 'Organisator verbunden', off: 'Kein Organisator', onDetail: 'Ein fremdes System liest Besuche und schreibt Listen.', offDetail: 'Besuche werden nur hier geplant.' },
+        mapLayers: { title: 'Kartenebenen für KP Rück', on: 'KP Rück liest mit', off: 'Nicht freigegeben', onDetail: 'KP Rück kopiert die Kartenebenen dieser Station.', offDetail: 'Die Kartenebenen bleiben hier.' },
       },
       agents: {
         title: 'Agenten',
@@ -686,6 +687,10 @@ export const adminCopy = {
         object_visits: {
           title: 'Objektbesuche (Organisator)',
           caption: 'Schlüssel, mit dem ein Organisator (z. B. fwo-admin) Katalog und Änderungen liest und Listen schreibt. Erzeugt wird er unter «Objektbesuche › Integration».',
+        },
+        map_layers: {
+          title: 'Kartenebenen für KP Rück',
+          caption: 'Schlüssel, mit dem KP Rück die Kartenebenen und die Offline-Karte liest – nur lesen, nichts sonst. Mindestens 24 Zeichen; derselbe Wert steht in KP Rück als KP_FRONT_LAYERS_KEY. Leitungsdaten können einer Datenvereinbarung unterstehen: nur setzen, wenn sie KP Rück abdeckt.',
         },
         microsoft_login: {
           title: 'Mit Microsoft anmelden',

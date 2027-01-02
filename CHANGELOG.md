@@ -46,6 +46,9 @@ so this file – not the log – is the record of what shipped up to that point.
   Kurzbericht and the state of the Rapport, and asks for no second one. It is told when the Einsatz ends here. The
   Einsatzdaten say «Mit KP Rück verbunden» and can separate the two. Off until `KP_RUECK_LINK` is set here and
   `KP_FRONT_LINK` in KP Rück. Additive migration, runs on boot.
+- **KP Rück can copy the map layers and the offline map from here**, with a read key of its own («Verbindungen ›
+  Kartenebenen für KP Rück»). Off until the key is set. ⚠️ Utility cadastre can be under a data agreement: set the key
+  only when it covers KP Rück.
 
 ### Changed
 

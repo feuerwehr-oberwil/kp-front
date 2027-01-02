@@ -348,3 +348,4 @@ is_day  # unused variable (app/forecast.py)
 low  # unused variable (app/forecast.py)
 added  # unused variable (app/api/changes.py)
 as_of  # unused variable (app/schemas.py) – KpRueckLinkOut
+maps  # unused variable (app/organizer_schemas.py)

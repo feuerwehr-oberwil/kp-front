@@ -16077,6 +16077,141 @@
         }
       }
     },
+    "/api/integrations/map-layers": {
+      "get": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "Organizer Map Layers",
+        "description": "The station's map layers as «Kartenebenen» holds them, and the slices of the offline map.\n\nA layer with points and lines names its file (``file``, read from ``/map-layers/files/{dataset_id}``).\nOne whose file is not in the store is left out, and so is one that reads another server's file.",
+        "operationId": "organizer_map_layers_api_integrations_map_layers_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizerMapLayersOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/map-layers/files/{dataset_id}": {
+      "get": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "Organizer Map File",
+        "description": "The file of one listed layer or offline map: what the app's own ``/api/reference`` sends.\nA version that is not the current one is a 409: the reader's list is old.",
+        "operationId": "organizer_map_file_api_integrations_map_layers_files__dataset_id__get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version from the list",
+              "title": "V"
+            },
+            "description": "The version from the list"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/geo+json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/integrations/visit-programmes/{programme_ref}": {
       "get": {
         "tags": [
@@ -27948,6 +28083,248 @@
         ],
         "title": "OrganizerFeedOut",
         "description": "``GET /object-visits/changes``: poll again with ``after=nextAfter``."
+      },
+      "OrganizerMapFileOut": {
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "version",
+          "updated_at",
+          "size"
+        ],
+        "title": "OrganizerMapFileOut",
+        "description": "One stored file of the map. ``updated_at`` is when this station last stored it."
+      },
+      "OrganizerMapLayerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "wms",
+                  "wmts",
+                  "geojson"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "tiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiles"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrganizerMapFileOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vectorKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vectorkind"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "nightColor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nightcolor"
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opacity"
+          },
+          "maxzoom": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxzoom"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "autoActivate": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autoactivate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "group",
+          "label",
+          "kind",
+          "tiles",
+          "file",
+          "vectorKind",
+          "symbol",
+          "color",
+          "nightColor",
+          "opacity",
+          "maxzoom",
+          "attribution",
+          "autoActivate"
+        ],
+        "title": "OrganizerMapLayerOut",
+        "description": "One map layer as the station configured it (``ReferenceLayerConfig``): either ``tiles`` of a\nmap service, or ``file``."
+      },
+      "OrganizerMapLayersOut": {
+        "properties": {
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizerMapLayerOut"
+            },
+            "type": "array",
+            "title": "Layers"
+          },
+          "maps": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizerMapFileOut"
+            },
+            "type": "array",
+            "title": "Maps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "layers",
+          "maps"
+        ],
+        "title": "OrganizerMapLayersOut",
+        "description": "The layers, and the slices of swisstopo's offline maps (``map:base``, ``map:photo``) this\nserver holds for the station's area (app/offline_map describes their form)."
       },
       "OrganizerObjectDeleteOut": {
         "properties": {

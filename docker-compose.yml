@@ -209,6 +209,8 @@ services:
       # Objektbesuche: the organizer's bearer key, and the SECOND (write) app registration the
       # visit reports are filed with.
       OBJECT_VISITS_INTEGRATION_KEY: ${OBJECT_VISITS_INTEGRATION_KEY:-}
+      # KP Rück's read key for the map layers and the offline map.
+      MAP_LAYERS_READ_KEY: ${MAP_LAYERS_READ_KEY:-}
       SHAREPOINT_EXPORT_TENANT_ID: ${SHAREPOINT_EXPORT_TENANT_ID:-}
       SHAREPOINT_EXPORT_CLIENT_ID: ${SHAREPOINT_EXPORT_CLIENT_ID:-}
       SHAREPOINT_EXPORT_CLIENT_SECRET: ${SHAREPOINT_EXPORT_CLIENT_SECRET:-}

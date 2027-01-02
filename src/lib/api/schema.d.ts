@@ -4640,6 +4640,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/integrations/map-layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Organizer Map Layers
+         * @description The station's map layers as «Kartenebenen» holds them, and the slices of the offline map.
+         *
+         *     A layer with points and lines names its file (``file``, read from ``/map-layers/files/{dataset_id}``).
+         *     One whose file is not in the store is left out, and so is one that reads another server's file.
+         */
+        get: operations["organizer_map_layers_api_integrations_map_layers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/integrations/map-layers/files/{dataset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Organizer Map File
+         * @description The file of one listed layer or offline map: what the app's own ``/api/reference`` sends.
+         *     A version that is not the current one is a 409: the reader's list is old.
+         */
+        get: operations["organizer_map_file_api_integrations_map_layers_files__dataset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/integrations/visit-programmes/{programme_ref}": {
         parameters: {
             query?: never;
@@ -8991,6 +9035,68 @@ export interface components {
             items: components["schemas"]["OrganizerFeedItemOut"][];
             /** Nextafter */
             nextAfter: number;
+        };
+        /**
+         * OrganizerMapFileOut
+         * @description One stored file of the map. ``updated_at`` is when this station last stored it.
+         */
+        OrganizerMapFileOut: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Size */
+            size: number | null;
+        };
+        /**
+         * OrganizerMapLayerOut
+         * @description One map layer as the station configured it (``ReferenceLayerConfig``): either ``tiles`` of a
+         *     map service, or ``file``.
+         */
+        OrganizerMapLayerOut: {
+            /** Id */
+            id: string;
+            /** Group */
+            group: string | null;
+            /** Label */
+            label: string | null;
+            /** Kind */
+            kind: ("wms" | "wmts" | "geojson") | null;
+            /** Tiles */
+            tiles: string[] | null;
+            file: components["schemas"]["OrganizerMapFileOut"] | null;
+            /** Vectorkind */
+            vectorKind: string | null;
+            /** Symbol */
+            symbol: string | null;
+            /** Color */
+            color: string | null;
+            /** Nightcolor */
+            nightColor: string | null;
+            /** Opacity */
+            opacity: number | null;
+            /** Maxzoom */
+            maxzoom: number | null;
+            /** Attribution */
+            attribution: string | null;
+            /** Autoactivate */
+            autoActivate: string[] | null;
+        };
+        /**
+         * OrganizerMapLayersOut
+         * @description The layers, and the slices of swisstopo's offline maps (``map:base``, ``map:photo``) this
+         *     server holds for the station's area (app/offline_map describes their form).
+         */
+        OrganizerMapLayersOut: {
+            /** Layers */
+            layers: components["schemas"]["OrganizerMapLayerOut"][];
+            /** Maps */
+            maps: components["schemas"]["OrganizerMapFileOut"][];
         };
         /**
          * OrganizerObjectDeleteOut
@@ -19420,6 +19526,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    organizer_map_layers_api_integrations_map_layers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizerMapLayersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    organizer_map_file_api_integrations_map_layers_files__dataset_id__get: {
+        parameters: {
+            query?: {
+                /** @description The version from the list */
+                v?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/geo+json": string;
+                    "application/octet-stream": string;
                 };
             };
             /** @description Validation Error */
