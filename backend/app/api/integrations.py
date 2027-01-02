@@ -167,7 +167,9 @@ async def organizer_map_file(
     _, files = await _map_data(db)
     if dataset_id not in files:
         raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
-    if v is not None and v != files[dataset_id].version:
+    # Held until the answer is made: the session then gives `download_reference` this same entry.
+    entry = await db.get(ReferenceDataset, dataset_id)
+    if v is not None and (entry is None or v != entry.current_version):
         raise HTTPException(status_code=409, detail="Diese Version ist ersetzt – bitte die Liste neu lesen")
     return await download_reference(dataset_id, request, None, bbox=None, form=None, v=v, db=db)
 

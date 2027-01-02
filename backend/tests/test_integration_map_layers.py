@@ -5,6 +5,7 @@ import json
 import pytest
 
 from app import credentials, storage
+from app.api import integrations
 from app.models import ReferenceDataset
 from tests.ov_support import bearer as organizer
 from tests.ov_support import set_config
@@ -101,3 +102,21 @@ async def test_sends_only_listed_files(client, layers, db_session):
     assert (await client.get(f"{LIST}/files/map:base", headers=bearer())).content == b"slice"
     for other in ("geo:private", "geo:gone", "geo:lost", "gwr", "map:photo"):
         assert (await client.get(f"{LIST}/files/{other}", headers=bearer())).status_code == 404
+
+
+async def test_a_file_replaced_during_the_request_is_not_sent_under_the_old_version(
+    client, layers, db_session, session_factory, monkeypatch
+):
+    await set_key(db_session)
+    send = integrations.download_reference
+
+    async def replaced_first(*args, **kwargs):
+        storage.put_bytes("reference/new", b"new")
+        async with session_factory() as other:
+            row = await other.get(ReferenceDataset, "geo:pipes")
+            row.storage_key, row.current_version = "reference/new", 4
+            await other.commit()
+        return await send(*args, **kwargs)
+
+    monkeypatch.setattr(integrations, "download_reference", replaced_first)
+    assert (await client.get(f"{LIST}/files/geo:pipes?v=3", headers=bearer())).content == PIPES
