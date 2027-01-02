@@ -16,6 +16,9 @@ beside the alarm intake of the other app. It has a secret of its own, one value 
 |---|---|---|
 | The link's secret, the same in both | `KP_RUECK_LINK` | `KP_FRONT_LINK` |
 | Where it sends | `KP_RUECK_ALARM_URL` (+ `/link`) | `KP_FRONT_ALARM_URL` (+ `/link`) |
+| Needed with that address | `KP_RUECK_ALARM_SECRET` | `KP_FRONT_ALARM_SECRET` |
+
+So both alarm pairs come first: an address without its alarm secret does not count, and the link stays off.
 
 Make the secret with `openssl rand -hex 32`. It is not an alarm secret: an alarm system that can make an alarm must
 not change an Einsatz, and names and the text of the Rapport travel with the link. Each app refuses the alarm secret on
