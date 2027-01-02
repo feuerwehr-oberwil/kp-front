@@ -6,7 +6,7 @@ import { appConfig } from '../config/appConfig'
 import { unitLabel } from '../lib/format'
 import { SearchField } from '../components/SearchField'
 import { Stepper } from '../components/Stepper'
-import { Button } from '../components/Button'
+import { NoneAnswer } from './RapportPart'
 import { currentLineFor, type CurrentMittel } from '../lib/mittel'
 import type { MittelEntry } from '../types'
 import type { ReportMeta } from '../lib/workspace'
@@ -54,24 +54,11 @@ export function MaterialSection({
           stepDone). Without it the Material chip in the «noch offen» list could not be
           cleared from this page at all: an Einsatz where nothing was used is a legitimate
           rapport, but only once somebody has SAID so.
-          The «Entfällt» model, as on the tablet's Rapport (owner, duck sweep ELEM.9,
-          17.11.2026): a button that SETS the answer; answered, the dashed read-out and
-          «Ändern» (docs/ui-conventions.md · Editor sheets: «none»). It goes away with the
-          first line, which answers the step instead. */}
-      {lines.length === 0 && (rm?.mittelConfirmedNone ? (
-        <div className="rz-none cv-none">
-          <span className="rz-none-val">{AB.mittelNone}</span>
-          <Button disabled={busy}
-            onClick={() => { void run({ kind: 'setMeta', patch: { mittelConfirmedNone: false } }) }}>
-            {appConfig.copy.preflight.entfaelltUndo}
-          </Button>
-        </div>
-      ) : (
-        <Button className="cv-none" disabled={busy}
-          onClick={() => { void run({ kind: 'setMeta', patch: { mittelConfirmedNone: true } }) }}>
-          {AB.mittelNone}
-        </Button>
-      ))}
+          It goes away with the first line, which answers the step instead. */}
+      {lines.length === 0 && (
+        <NoneAnswer none={rm?.mittelConfirmedNone} label={AB.mittelNone} busy={busy}
+          onChange={(none) => { void run({ kind: 'setMeta', patch: { mittelConfirmedNone: none } }) }} />
+      )}
       {shownGroups.map(([cat, items]) => (
         <div key={cat || '_'} className="cv-matgroup">
           {cat && <div className="cv-matgroup-head">{cat}</div>}

@@ -50,9 +50,15 @@ so this file – not the log – is the record of what shipped up to that point.
   with one tap «da», and its vehicles beside it. Another address, a moved pin or a Kontaktperson – also a deleted one – is offered
   and changes nothing before the tap. People are matched by their Divera id, never by name.
   Photos from KP Rück stand in the Rapport, ready for the Verlauf. Names, the number and photos travel only with the link on.
+- **KP Rück can copy the map layers and the offline map from here**, with a read key of its own («Verbindungen ›
+  Kartenebenen für KP Rück»). Off until the key is set. ⚠️ Utility cadastre can be under a data agreement: set the key
+  only when it covers KP Rück.
 
 ### Changed
 
+- **The Gebäude in 3D can be zoomed.** Two fingers zoom, move and turn it, and near enough the plan of the open storey
+  is sharp enough to read. Symbols and Trupps stand beside the house with a line to their spot, so that none covers
+  another; on a tablet the symbols and storeys carry their names. After «Symbol» the house comes back as it was.
 - **Fewer buttons on «Karte & Objekte».** «Punkt setzen» is gone: press and hold the map to set a point, now on a
   building too (with a mouse: right-click). «Ansichten» is gone: «Mein Standort» goes to your position, and a second
   tap there shows the whole area. A compass appears while the map is turned and turns it north. The key P is free.

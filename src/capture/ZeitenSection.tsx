@@ -2,16 +2,12 @@
 // the same rows as the EL's Rapport form (lib/alarmzeiten).
 
 import { appConfig } from '../config/appConfig'
-import { fillTemplate } from '../lib/format'
 import { DateTimeField } from '../components/TimeField'
 import { fahrzeugRows, gruppenRows } from '../lib/alarmzeiten'
 import type { ReportMeta } from '../lib/workspace'
-import { AccSection } from './AccSection'
+import { RapportPart } from './RapportPart'
 
-/** the shell's wiring for one section (CaptureApp owns which one is open) */
-type Shell = { open: boolean; onToggle: () => void; sectionRef: (el: HTMLElement | null) => void }
-
-type Props = Shell & {
+type Props = {
   busy: boolean
   rm: ReportMeta | undefined
   zeitDays: Date[]
@@ -24,11 +20,10 @@ type Props = Shell & {
 }
 
 /** The Zeiten section: one date + time field per configured Gruppe and Fahrzeug. */
-export function ZeitenSection({ open, onToggle, sectionRef, busy, rm, zeitDays, alarmIso, gruppenCfg, fahrzeugeCfg, onGruppeZeit, onFahrzeugZeit }: Props) {
+export function ZeitenSection({ busy, rm, zeitDays, alarmIso, gruppenCfg, fahrzeugeCfg, onGruppeZeit, onFahrzeugZeit }: Props) {
   const C = appConfig.copy.capture
   return (
-    <AccSection open={open} label={C.sectionZeiten} sub={fillTemplate(C.zeitenFilled, { n: (rm?.gruppen ?? []).filter((g) => g.alarmedAt).length + (rm?.fahrzeuge ?? []).filter((f) => f.ausgerueckt).length })}
-      onToggle={onToggle} sectionRef={sectionRef}>
+    <RapportPart label={C.sectionZeiten} optional>
       {gruppenRows(gruppenCfg, rm?.gruppen).length > 0 && (
         <>
           <div className="cv-subhead">{C.gruppenHead}</div>
@@ -57,6 +52,6 @@ export function ZeitenSection({ open, onToggle, sectionRef, busy, rm, zeitDays, 
           </div>
         </>
       )}
-    </AccSection>
+    </RapportPart>
   )
 }

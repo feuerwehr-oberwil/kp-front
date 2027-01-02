@@ -275,6 +275,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         speech: { title: 'Note vocali', on: 'Riconoscimento vocale', off: 'Solo audio', onDetail: 'Le note vocali diventano testo.', offDetail: 'Le note vocali restano registrazioni.' },
         basemap: { title: 'Carta di base', on: 'CARTO con chiave', off: 'CARTO senza chiave', onDetail: 'La carta passa dal proprio conto.', offDetail: 'La carta passa dall’accesso libero.' },
         visits: { title: 'Visite agli oggetti', on: 'Organizzatore collegato', off: 'Nessun organizzatore', onDetail: 'Un altro sistema legge le visite e scrive liste.', offDetail: 'Le visite si pianificano solo qui.' },
+        mapLayers: { title: 'Livelli della mappa per KP Rück', on: 'KP Rück legge i livelli', off: 'Non condiviso', onDetail: 'KP Rück copia i livelli della mappa di questa stazione.', offDetail: 'I livelli della mappa restano qui.' },
       },
       agents: {
         title: 'Agenti',
@@ -609,6 +610,10 @@ export const adminCopy: Localizable<AdminCopy> = {
         object_visits: {
           title: 'Visite agli oggetti (organizzatore)',
           caption: 'Chiave con cui un organizzatore (p. es. fwo-admin) legge catalogo e modifiche e scrive liste. Si genera in «Visite agli oggetti › Integrazione».',
+        },
+        map_layers: {
+          title: 'Livelli della mappa per KP Rück',
+          caption: 'Chiave con cui KP Rück legge i livelli della mappa e la mappa offline – sola lettura, nient’altro. Almeno 24 caratteri; KP Rück tiene lo stesso valore come KP_FRONT_LAYERS_KEY. I dati delle condotte possono sottostare a una convenzione: impostarla solo se copre KP Rück.',
         },
         microsoft_login: {
           title: 'Accedi con Microsoft',

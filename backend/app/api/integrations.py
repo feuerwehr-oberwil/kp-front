@@ -8,6 +8,10 @@ does not stand in for the key — and the key opens nothing on the field routes.
 It may: read the catalogue, upsert objects by its own ids, push read-only work lists, poll the
 change feed, and read a visit, its report and its photos. It never writes a visit.
 
+KP Rück copies the station's map layers and the offline map over a key of its own
+(``map_layers_read_key``), which opens ``/map-layers`` and nothing else. The organizer's key does
+not open them, and they work with the Objektbesuche switched off.
+
 Every JSON answer has a response model (``app/organizer_schemas.py``, exclude-unset like the field
 API), so ``docs/openapi.json`` types it. The object and list PUT bodies stay hand-validated in
 ``app.object_visits``: a pydantic body would turn their ``{code, detail}`` 422 into FastAPI's
@@ -19,25 +23,32 @@ API), so ``docs/openapi.json`` types it. The object and list PUT bodies stay han
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated, Any
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Body, Depends, Header, Query
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import object_visits as ov
-from .. import storage
+from .. import offline_map, storage
 from .. import visit_programmes as programmes
 from ..auth.secret_token import SecretGate
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
-from ..models import PlanRevision
+from ..deployment_config import read_config
+from ..models import PlanRevision, ReferenceDataset
 from ..object_visit_schemas import ObjectVisitOut
 from ..organizer_schemas import (
     OrganizerCatalogueOut,
     OrganizerFeedOut,
+    OrganizerMapFileOut,
+    OrganizerMapLayerOut,
+    OrganizerMapLayersOut,
     OrganizerObjectDeleteOut,
     OrganizerObjectOut,
     OrganizerObjectPutOut,
@@ -46,7 +57,9 @@ from ..organizer_schemas import (
     OrganizerVisitListPutOut,
     VisitProgrammeOut,
 )
+from ..schemas import ReferenceLayerConfig
 from .object_visits import attachment_response, report_response
+from .reference import download_reference
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 
@@ -56,14 +69,30 @@ _GATE = SecretGate(
 )
 
 
+_MAP_GATE = SecretGate(
+    disabled_detail="Der Lesezugang zu den Kartenebenen ist nicht eingerichtet (kein Schlüssel gesetzt)",
+    invalid_detail="Kartenebenen-Leseschlüssel fehlt oder ist falsch",
+)
+
+
+def _bearer(authorization: str | None) -> str | None:
+    if authorization and authorization[:7].lower() == "bearer ":
+        return authorization[7:].strip()
+    return None
+
+
+async def require_map_reader(
+    authorization: Annotated[str | None, Header()] = None, db: AsyncSession = Depends(get_db)
+) -> None:
+    await load_credentials(db)
+    _MAP_GATE.check(credential("map_layers_read_key") or None, _bearer(authorization))
+
+
 async def require_organizer(
     authorization: Annotated[str | None, Header()] = None, db: AsyncSession = Depends(get_db)
 ) -> None:
     await load_credentials(db)
-    token = None
-    if authorization and authorization[:7].lower() == "bearer ":
-        token = authorization[7:].strip()
-    _GATE.check(credential("object_visits_integration_key") or None, token)
+    _GATE.check(credential("object_visits_integration_key") or None, _bearer(authorization))
     if not (await ov.ov_config(db)).enabled:
         raise ov.ObjectVisitError(
             404, "object_visits_disabled", "Objektbesuche sind auf dieser Station nicht eingeschaltet"
@@ -71,6 +100,78 @@ async def require_organizer(
 
 
 Organizer = Annotated[None, Depends(require_organizer)]
+MapReader = Annotated[None, Depends(require_map_reader)]
+
+_LAYER_DATASET = re.compile(r"^/api/reference/(geo:[^/?#]+)")
+
+
+async def _map_data(
+    db: AsyncSession,
+) -> tuple[list[tuple[ReferenceLayerConfig, str | None]], dict[str, OrganizerMapFileOut]]:
+    """The map layers an organizer may copy, each with its dataset (None for a map service), and
+    every file it may read: theirs and the offline map's. A file that is not in the store is absent."""
+    found = [
+        (layer, _LAYER_DATASET.match(layer.geojson or ""))
+        for layer in (await read_config(db)).referenceLayers
+        if layer.id
+    ]
+    layers = [(layer, unquote(match.group(1)) if match else None) for layer, match in found]
+    wanted = {dataset for _, dataset in layers if dataset} | {offline_map.BASE, offline_map.PHOTO}
+    rows = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id.in_(wanted)))).scalars()
+    files = {
+        row.id: OrganizerMapFileOut(
+            dataset_id=row.id, version=row.current_version, updated_at=row.updated_at, size=row.size_bytes
+        )
+        for row in rows
+        if row.storage_key and storage.exists(row.storage_key)
+    }
+    return layers, files
+
+
+@router.get("/map-layers", response_model=OrganizerMapLayersOut)
+async def organizer_map_layers(_reader: MapReader, db: AsyncSession = Depends(get_db)) -> OrganizerMapLayersOut:
+    """The station's map layers as «Kartenebenen» holds them, and the slices of the offline map.
+
+    A layer with points and lines names its file (``file``, read from ``/map-layers/files/{dataset_id}``).
+    One whose file is not in the store is left out, and so is one that reads another server's file."""
+    layers, files = await _map_data(db)
+    return OrganizerMapLayersOut(
+        layers=[
+            OrganizerMapLayerOut.model_validate(
+                {**layer.model_dump(exclude={"geojson"}), "file": files.get(dataset) if dataset else None}
+            )
+            for layer, dataset in layers
+            if dataset in files or layer.tiles
+        ],
+        maps=[files[dataset] for dataset in (offline_map.BASE, offline_map.PHOTO) if dataset in files],
+    )
+
+
+_BINARY = {"schema": {"type": "string", "format": "binary"}}
+
+
+@router.get(
+    "/map-layers/files/{dataset_id}",
+    response_class=Response,
+    responses={200: {"content": {"application/geo+json": _BINARY, "application/octet-stream": _BINARY}}},
+)
+async def organizer_map_file(
+    dataset_id: str,
+    request: Request,
+    _reader: MapReader,
+    v: int | None = Query(default=None, ge=1, description="The version from the list"),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """The file of one listed layer or offline map: what the app's own ``/api/reference`` sends.
+    A version that is not the current one is a 409: the reader's list is old."""
+    _, files = await _map_data(db)
+    if dataset_id not in files:
+        raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
+    # Held until the answer is made: the session then gives `download_reference` this same entry.
+    entry = await db.get(ReferenceDataset, dataset_id)
+    if v is not None and (entry is None or v != entry.current_version):
+        raise HTTPException(status_code=409, detail="Diese Version ist ersetzt – bitte die Liste neu lesen")
+    return await download_reference(dataset_id, request, None, bbox=None, form=None, v=v, db=db)
 
 
 @router.get("/visit-programmes/{programme_ref}", response_model=VisitProgrammeOut, response_model_exclude_unset=True)

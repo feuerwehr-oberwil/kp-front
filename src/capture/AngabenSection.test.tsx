@@ -9,11 +9,10 @@ import type { IncidentMeta } from '../lib/incidents'
 afterEach(() => { cleanup(); sessionStorage.clear() })
 
 const C = appConfig.copy.capture
-const noop = () => {}
 
 function setup(over: Partial<ComponentProps<typeof AngabenSection>> = {}) {
   const props: ComponentProps<typeof AngabenSection> = {
-    open: true, onToggle: noop, sectionRef: noop, incident: { id: 'i1' } as IncidentMeta, rm: { summary: 'Brand gelöscht' },
+    missing: [], incident: { id: 'i1' } as IncidentMeta, rm: { summary: 'Brand gelöscht' },
     roster: [], rankOf: () => undefined, kontaktperson: 'Meier Hans', kontaktTel: undefined,
     savedPersonen: null, savedTiere: 2, setGerettete: vi.fn(), run: async () => null,
     saveText: vi.fn(async () => true),

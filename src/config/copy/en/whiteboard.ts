@@ -228,7 +228,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     // the Gebäude's two faces, and the house (components/BuildingHouse)
     house: {
       faces: 'Building view', sheets: 'Sheets', house: '3D', label: 'Building in 3D', storeys: 'Storeys',
-      hint: 'Tap a storey: opens it · Drag: turns the house',
+      hint: 'Tap a storey: opens it · Drag: turn · Two fingers: zoom',
       missing: 'Plan missing: {storeys}',
     },
     floorHidden: 'hidden',

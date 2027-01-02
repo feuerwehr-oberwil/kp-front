@@ -8,7 +8,7 @@ afterEach(cleanup)
 
 const C = appConfig.copy.capture
 const mount = (savePartner = vi.fn(), setPartnerDraft = vi.fn(), partnerDraft = '') => render(
-  <PartnerSection open onToggle={() => {}} sectionRef={() => {}} busy={false}
+  <PartnerSection busy={false}
     partners={[{ org: 'Polizei', note: 'Zug 2' }]} partnerRows={[{ org: 'Polizei', i: 0, custom: false }]}
     partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft} commitPartner={() => {}}
     savePartner={savePartner} removePartner={() => {}} run={async () => null} />,
@@ -16,7 +16,7 @@ const mount = (savePartner = vi.fn(), setPartnerDraft = vi.fn(), partnerDraft = 
 const note = () => screen.getByRole('textbox', { name: `Polizei – ${C.partnerNote}` }) as HTMLInputElement
 
 // UX pattern sweep 29.11.2026: the QR-Bogen's partner lines are THE one-line field, and a line
-// typed is written when it goes – with a blur or without one (a swipe, the section closing)
+// typed is written when it goes – with a blur or without one (a swipe, the page left)
 describe('PartnerSection · the typed lines', () => {
   it('writes a typed note when the field goes without a blur', () => {
     const save = vi.fn()

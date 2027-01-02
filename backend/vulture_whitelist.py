@@ -353,3 +353,4 @@ contact_from_rueck_at  # unused variable (app/schemas.py) – KpRueckDetails
 contact_from_rueck  # unused variable (app/schemas.py) – KpRueckDetails
 moved_m  # unused variable (app/schemas.py) – KpRueckAddress
 same_person  # unused function (app/live_link.py): KP Rück matches by it
+maps  # unused variable (app/organizer_schemas.py)

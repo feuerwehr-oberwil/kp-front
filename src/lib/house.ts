@@ -83,13 +83,16 @@ export function houseOf(building: BuildingDoc | null, pack: FloorPackView | null
 export const onPlane = (house: Pick<House, 'tileAR'>, x: number, y: number): Pt => [x, y * house.tileAR]
 
 /** How big the pictures of a house may be, together and each (long side). Nine storeys at 4 bytes a
- *  pixel are 24 MB: an old iPad closes a tab that takes much more. The sharp plan is the sheet's job. */
+ *  pixel are 24 MB: an old iPad closes a tab that takes much more. See `SHARP_PIXELS` for the one that is read. */
 export const PICTURE_PIXELS = 6_000_000
 export const PICTURE_SIDE = 1024
+/** …and of the open storey's own, which is there only while someone is near: 16 MB more */
+export const SHARP_PIXELS = 4_000_000
+export const SHARP_SIDE = 2560
 /** the long side for one of `count` drawings of this shape (height / width) */
-export function pictureSide(count: number, shape: number): number {
+export function pictureSide(count: number, shape: number, pixels = PICTURE_PIXELS, most = PICTURE_SIDE): number {
   const long = Math.max(shape, 1 / shape)
-  return Math.min(PICTURE_SIDE, Math.floor(Math.sqrt((PICTURE_PIXELS / Math.max(1, count)) * long)))
+  return Math.min(most, Math.floor(Math.sqrt((pixels / Math.max(1, count)) * long)))
 }
 
 export interface Camera {
@@ -109,9 +112,14 @@ export interface Camera {
 /** a free area on the screen */
 export interface Lane { left: number; top: number; right: number; bottom: number }
 
-/** the angle a house opens at */
-export const HOUSE_TURN = -0.62
-const TILT = 0.52
+/** How a person looks at the house. `k` = how near, 1 is the whole house; `focus` = the point of the open
+ *  storey in the middle of the lane, null where the whole house stands in it. */
+export interface HouseView { turn: number; tilt: number; k: number; focus: Pt | null }
+/** the view a house opens with */
+export const HOUSE_VIEW: HouseView = { turn: -0.62, tilt: 0.52, k: 1, focus: null }
+/** the nearest, and the flattest and the steepest look from above */
+export const NEAREST = 8
+export const TILT_MIN = 0.32, TILT_MAX = 1
 /** the room over the open storey, and under the storeys above it, in gaps between two closed ones */
 const OPEN_GAP = 4, ABOVE_GAP = 0.8
 /** the smallest gap that still shows each storey's edge (px), and the largest as a share of the house's width */
@@ -122,6 +130,13 @@ export function project(cam: Camera, house: Pick<House, 'pivot'>, [x, y]: Pt, z:
   return [cam.cx + (X * c - Y * q) * cam.s, cam.cy + (X * q + Y * c) * cam.s * cam.tilt - z]
 }
 
+/** the point of the plane that stands at a spot of the screen, on a storey standing `z` up – the way back
+ *  from `project` */
+export function unproject(cam: Camera, house: Pick<House, 'pivot'>, [x, y]: Pt, z: number): Pt {
+  const X = (x - cam.cx) / cam.s, Y = (y + z - cam.cy) / (cam.s * cam.tilt), c = Math.cos(cam.turn), q = Math.sin(cam.turn)
+  return [house.pivot[0] + X * c + Y * q, house.pivot[1] - X * q + Y * c]
+}
+
 /** The largest value between `low` and `high` that still `fits`, where less always fits better. */
 function largest(low: number, high: number, fits: (v: number) => boolean): number {
   if (fits(high)) return high
@@ -130,8 +145,8 @@ function largest(low: number, high: number, fits: (v: number) => boolean): numbe
 }
 
 /** The camera that shows the whole house in `lane`, turned by `turn`, with room over the `open` storey. */
-export function houseCamera(house: House, lane: Lane, turn: number, open: number): Camera {
-  const unit: Camera = { cx: 0, cy: 0, s: 1, turn, tilt: TILT, z: [], wall: 0 }
+export function houseCamera(house: House, lane: Lane, turn: number, open: number, tilt = HOUSE_VIEW.tilt): Camera {
+  const unit: Camera = { cx: 0, cy: 0, s: 1, turn, tilt, z: [], wall: 0 }
   // what each storey covers on a screen of one px per tile width, and how many gaps it stands up
   let up = 0
   const last = house.storeys.length - 1
@@ -158,8 +173,33 @@ export function houseCamera(house: House, lane: Lane, turn: number, open: number
   const at = span(s, gap)
   return {
     cx: (lane.left + lane.right) / 2 - (s * (x0 + x1)) / 2, cy: (lane.top + lane.bottom) / 2 - (at.top + at.bottom) / 2,
-    s, turn, tilt: TILT, z: boxes.map((b) => b.up * gap), wall: (gap * OPEN_GAP) / 2,
+    s, turn, tilt, z: boxes.map((b) => b.up * gap), wall: (gap * OPEN_GAP) / 2,
   }
+}
+
+const middleOf = (lane: Lane): Pt => [(lane.left + lane.right) / 2, (lane.top + lane.bottom) / 2]
+const heightOf = (house: House, cam: Camera, floor: number) => cam.z[house.storeys.findIndex((s) => s.floor === floor)] ?? 0
+
+/** The camera of a view: the whole house in `lane`, or near, with the view's focus in the lane's middle. */
+export function viewCamera(house: House, lane: Lane, { turn, tilt, k, focus }: HouseView, open: number): Camera {
+  const whole = houseCamera(house, lane, turn, open, tilt)
+  if (!focus) return whole
+  const near = { ...whole, s: whole.s * k, z: whole.z.map((z) => z * k), wall: whole.wall * k }
+  const [mx, my] = middleOf(lane), [x, y] = project(near, house, focus, heightOf(house, near, open))
+  return { ...near, cx: near.cx + mx - x, cy: near.cy + my - y }
+}
+
+/** the point of the open storey under a spot of the screen */
+export const pointUnder = (house: House, cam: Camera, open: number, spot: Pt): Pt => unproject(cam, house, spot, heightOf(house, cam, open))
+
+/** The view at nearness `k` that holds `point` of the open storey under the spot `at` – what a finger took
+ *  stays under it. The focus stays on the house, so that it is never lost from the screen. */
+export function viewHolding(house: House, lane: Lane, view: HouseView, open: number, point: Pt, at: Pt, k: number): HouseView {
+  const near = { ...view, k: Math.min(NEAREST, Math.max(1, k)), focus: point }
+  const [mx, my] = middleOf(lane)
+  const [x, y] = pointUnder(house, viewCamera(house, lane, near, open), open, [2 * mx - at[0], 2 * my - at[1]])
+  const [px, py] = house.pivot, inside = (v: number, p: number, size: number) => Math.min(p + size / 2, Math.max(p - size / 2, v))
+  return { ...near, focus: [inside(x, px, house.w), inside(y, py, house.h)] }
 }
 
 /** the way from one camera to another, `t` 0..1 – the turn goes the short way round */
