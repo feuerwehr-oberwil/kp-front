@@ -74,11 +74,13 @@ function Live({ vehicles }: { vehicles: LiveVehicle[] }) {
   const taken: { x: number; y: number; w: number }[] = []
   return vehicles.map((v) => {
     const { x, y } = map.project([v.lng, v.lat])
+    const { clientWidth, clientHeight } = map.getContainer()
+    if (x < 0 || y < 0 || x > clientWidth || y > clientHeight) return null
     const w = size * (v.label.length * 0.9 + 1.5) // wide enough for «MaWa» in bold
     const covered = (at: number) => taken.some((t) => Math.abs(t.x - x) < (t.w + w) / 2 && Math.abs(t.y - at) < line)
     let top = y + size * 0.7
     while (covered(top)) top += line / 4
-    if (top + line > map.getContainer().clientHeight) {
+    if (top + line > clientHeight) {
       top = y - size * 0.7 - line
       while (covered(top)) top -= line / 4
     }
@@ -104,7 +106,7 @@ export function PlacesMap({ places, mapKey, live }: { places: { n: number; lng: 
   return (
     <Map key={points.join(' ')} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
       mapStyle={style} style={{ position: 'absolute', inset: 0 }}
-      initialViewState={{ bounds: routeBounds(points, points[0]), fitBoundsOptions: { padding: { top: pinRoom(), bottom: 40, left: 60, right: 60 }, maxZoom: ZOOM } }}>
+      initialViewState={{ bounds: routeBounds(points, points[0]), fitBoundsOptions: { padding: { top: pinRoom(), bottom: Math.max(60, window.innerHeight * 0.12), left: 60, right: 60 }, maxZoom: ZOOM } }}>
       <QuietAttributionControl />
       {[...pins.values()].map((p) => <Pin key={p.n} {...p} />)}
       <Live vehicles={live} />
@@ -127,7 +129,7 @@ export default function MonitorMap({ lng, lat, route, mapKey, live, hydrants, ha
   // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way, or a
   // corrected place.
   const view = route && !hydrants
-    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? { top: pinRoom(), bottom: 50, left: 60, right: 60 } : { top: Math.max(130, pinRoom()), bottom: 80, left: 80, right: 80 }, maxZoom: ZOOM } }
+    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? { top: pinRoom(), bottom: 80, left: 60, right: 60 } : { top: Math.max(130, pinRoom()), bottom: 80, left: 80, right: 80 }, maxZoom: ZOOM } }
     : { longitude: lng, latitude: lat, zoom: hydrants ? CLOSE_ZOOM : ZOOM }
   return (
     <Map key={`${route ? 'route' : 'place'} ${lng} ${lat}`} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
