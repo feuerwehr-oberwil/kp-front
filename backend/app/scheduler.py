@@ -668,8 +668,11 @@ async def _observe_presence(db: AsyncSession, positions: list, now: datetime) ->
     ⚠️ The scheduler's advisory lock makes this ONE writer per deployment; the derived ids
     (`vp:<device>:<n>`, `vps-<n>-<zone>-gps-<device>`) make a second one harmless anyway.
     ⚠️ The tick's memory is applied only AFTER the commit (`Tick.commit`): a failed tick leaves
-    both the database and the memory where they were, so the next tick writes what it missed."""
+    both the database and the memory where they were, so the next tick writes what it missed.
+    Then the departures an alarm booked on the wrong Einsatz move to where the vehicle stands
+    (app.vehicle_reassign): after the commit, because a move locks two Einsätze."""
     from .vehicle_presence import observe
+    from .vehicle_reassign import correct_by_arrival
 
     try:
         tick = await observe(db, positions, now)
@@ -677,6 +680,8 @@ async def _observe_presence(db: AsyncSession, positions: list, now: datetime) ->
         tick.commit()
         if tick.written:
             logger.info("Vehicle presence: %d record(s) written", tick.written)
+        if moved := await correct_by_arrival(db, positions, now):
+            logger.info("Vehicle times: %d moved to the Einsatz the vehicle stands at", moved)
     except Exception:
         await db.rollback()
         logger.exception("Vehicle presence sweep failed")

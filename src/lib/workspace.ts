@@ -200,6 +200,9 @@ export interface FahrzeugGps {
   fahrten?: number
   /** the Rapport clocks the server stamped first (first writer wins against the geofence) */
   owns?: 'vorOrt'[]
+  /** the Einsatz this vehicle's times went to: GPS showed it there and never here
+   *  (backend · app/vehicle_reassign) */
+  movedTo?: string
 }
 
 /** Per-incident, SYNCED operational settings — part of the workspace blob, so they

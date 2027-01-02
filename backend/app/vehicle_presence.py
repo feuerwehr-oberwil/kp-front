@@ -42,6 +42,9 @@ What reaches the record (D2, ★ picks):
   it means «back at the depot», which the geofence knows and the scene rings do not. The scene
   departure lives in ``gps.ab`` only (decided 25.09.2026).
 
+A departure the webhook booked on another Einsatz than the one the vehicle stands at is moved
+there after the tick (app/vehicle_reassign).
+
 Row ids are the server's own shape, ``vps-<n>-<zone>-gps-<device>``. A device still on the
 previous build writes ``vp-<n>-<zone>-gps-<device>`` — an old row under that id must never
 swallow the server's (the journal skips a known id), and a new one is dropped at the endpoint

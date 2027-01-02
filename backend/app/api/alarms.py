@@ -394,7 +394,10 @@ def apply_milestones(
     `vorOrt` the server already stamped from the tracker's time (`gps.owns`, written by
     app/vehicle_presence) is not overwritten here — and the server leaves alone a `vorOrt` this
     webhook stamped first. Two writers of one fact; whoever saw it first keeps it. `zurueck`
-    («back at the depot») is this webhook's alone: the server never writes it (25.09.2026)."""
+    («back at the depot») is this webhook's alone: the server never writes it (25.09.2026).
+
+    A vehicle whose times moved to another Einsatz (`gps.movedTo`, app/vehicle_reassign) is
+    skipped: the endpoint applies its milestones there."""
     base = dict(ws or {})
     rm = dict(base.get("reportMeta") or {})
     changed = 0
@@ -424,9 +427,9 @@ def apply_milestones(
             cur = {"id": v.id}
             fahrzeuge.append(cur)
             vby_id[v.id] = cur
-        if cur.get("manual"):
-            continue
         gps = cur.get("gps")
+        if cur.get("manual") or (isinstance(gps, dict) and gps.get("movedTo")):
+            continue
         server_owned = set(gps.get("owns") or []) if isinstance(gps, dict) else set()
         for field, verb in verbs.items():
             val = getattr(v, field)
@@ -517,6 +520,30 @@ async def _apply_and_store(
     return out
 
 
+async def _apply_where_moved(
+    db: AsyncSession, incident_id: uuid.UUID, payload: MilestonesIn, vehicle_labels: dict[str, str]
+) -> int:
+    """The milestones of the vehicles that stand at another Einsatz than the alarm's
+    (app/vehicle_reassign): applied and written there. Returns how many changed something."""
+    from ..vehicle_reassign import moved_to
+    from .journal import append_system_row
+
+    if not payload.vehicles:
+        return 0
+    ws = (await db.execute(select(Incident.map_workspace_json).where(Incident.id == incident_id))).scalar_one()
+    applied = 0
+    for v in payload.vehicles:
+        target = moved_to(ws, v.id)
+        if target is None or await db.get(Incident, target) is None:
+            continue
+        only = MilestonesIn(divera_id=payload.divera_id, vehicles=[v])
+        changed, rows = await _apply_and_store(db, target, only, {}, vehicle_labels)
+        applied += changed
+        for text, at in rows:
+            await append_system_row(db, target, icon="truck", text=text, at=at)
+    return applied
+
+
 async def _opened_from(db: AsyncSession, inc: Incident, divera_id: int | None) -> bool:
     """The Einsatz was opened from the alarm that sent this milestone – by Divera, by a KP Rück
     hand-over that took it first (alarm_update · owns_alarm), or under the pre-provenance
@@ -604,6 +631,7 @@ async def milestones(
     # Server-side blob write: bumps the rev so polling clients pick it up and merge.
     # A racing client PUT can win LWW on these keys; the next milestone heals it.
     changed, journal_texts = await _apply_and_store(db, inc.id, payload, group_labels, vehicle_labels)
+    elsewhere = await _apply_where_moved(db, inc.id, payload, vehicle_labels)
 
     # «No geocoder hit fits» is about the alarm's own address: an alarm attached to another
     # Einsatz brings its times there, never its address verdict. Before the origin below: the
@@ -630,4 +658,4 @@ async def milestones(
         for text, at in journal_texts:
             await append_system_row(db, inc.id, icon="truck", text=text, at=at)
         await db.flush()
-    return MilestonesOut(incident_id=inc.id, applied=changed)
+    return MilestonesOut(incident_id=inc.id, applied=changed + elsewhere)
