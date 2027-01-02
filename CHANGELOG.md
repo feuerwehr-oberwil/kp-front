@@ -118,6 +118,9 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Fixed
 
+- **A vehicle counts at the Einsatz it really drove to.** With several open, the alarm system books a departure on the
+  newest alarm and does not know an Einsatz opened by hand. When GPS shows the vehicle at another open Einsatz,
+  «ausgerückt» and «zurück» move there, and the Verlauf of both says so. Times typed by hand stay.
 - **An alarm whose direct message failed always reaches the board.** With 50 or more newer alarms open at Divera it
   never appeared, and nothing showed it. A correction to such an alarm now arrives too.
 - **Of several missed alarms, the oldest one opens its Einsatz.** The others wait in the list, as they would have on
