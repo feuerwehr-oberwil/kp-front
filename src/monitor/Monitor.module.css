@@ -36,6 +36,14 @@
 .pin circle, .pin text { fill: var(--on-fill); }
 .pin text { font-family: var(--mono); font-weight: var(--fw-bold); text-anchor: middle; }
 
+.live { display: block; padding: .15em .6em; border: 3px solid var(--ink-dim); border-radius: var(--r-xs); background: var(--canvas-bg); color: var(--ink);
+  font-family: var(--body); font-weight: var(--fw-bold); line-height: 1.2; white-space: nowrap; }
+.liveDot { display: block; width: max(14px, 1vw); height: max(14px, 1vw); border: 3px solid var(--canvas-bg); border-radius: 50%; background: var(--ink); }
+.live.liveLeft { border-color: var(--amber); }
+.live.liveOnScene { border-color: var(--green); }
+.liveDot.liveLeft { background: var(--amber); }
+.liveDot.liveOnScene { background: var(--green); }
+
 .hydrant { display: grid; place-items: center; width: max(24px, 2vw); height: max(24px, 2vw); border: 3px solid var(--on-accent-ink); border-radius: 50%;
   background: var(--blue); color: var(--on-fill); font-size: max(var(--fs-2), min(1.1vw, 2vh)); font-weight: var(--fw-bold); }
 .wall .plate { position: absolute; left: var(--sp-3); top: var(--sp-3); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-xs); background: var(--surface);

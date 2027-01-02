@@ -8312,6 +8312,8 @@ export interface components {
         MonitorOut: {
             /** Alarms */
             alarms: components["schemas"]["MonitorAlarm"][];
+            /** Positions */
+            positions: components["schemas"]["MonitorPosition"][];
             /** Events */
             events: components["schemas"]["MonitorEvent"][];
             /** News */
@@ -8324,6 +8326,23 @@ export interface components {
             alarm_path: components["schemas"]["MonitorAlarmPath"] | null;
             /** Map Key */
             map_key: string | null;
+        };
+        /**
+         * MonitorPosition
+         * @description Where a vehicle's tracker last saw it, outside the Magazin.
+         */
+        MonitorPosition: {
+            /** Label */
+            label: string;
+            /** Lng */
+            lng: number;
+            /** Lat */
+            lat: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /**
          * MonitorReady

@@ -4,7 +4,7 @@ import { Suspense, lazy } from 'react'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { fillTemplate, fmtWhen, formatTime, streetPart } from '../lib/format'
-import { openPlaces, readAlarmText, sharesTheWall, type OpenPlace, vehicleLines, type MonitorAlarm, type MonitorVehicle } from '../lib/monitor'
+import { liveVehicles, openPlaces, readAlarmText, sharesTheWall, type LiveVehicle, type MonitorPosition, type OpenPlace, vehicleLines, type MonitorAlarm, type MonitorVehicle } from '../lib/monitor'
 import { MonitorBoundary } from './MonitorBoundary'
 import s from './Monitor.module.css'
 
@@ -53,11 +53,11 @@ function Where({ alarm, line }: { alarm: MonitorAlarm; line?: string }) {
   )
 }
 
-function Place({ alarm, lines, mapKey, half }: { alarm: MonitorAlarm; lines: string[]; mapKey: string | null; half?: boolean }) {
+function Place({ alarm, lines, mapKey, live, half }: { alarm: MonitorAlarm; lines: string[]; mapKey: string | null; live: LiveVehicle[]; half?: boolean }) {
   const C = appConfig.copy.monitor
   const map = (closeUp: boolean) => alarm.lat !== null && alarm.lng !== null && (
     <MonitorBoundary key={alarm.id} fallback={<p className={s.quiet}>{C.noMap}</p>}>
-      <Suspense fallback={null}><MonitorMap lng={alarm.lng} lat={alarm.lat} route={alarm.route} mapKey={mapKey} half={half} hydrants={closeUp ? alarm.hydrants : undefined} /></Suspense>
+      <Suspense fallback={null}><MonitorMap lng={alarm.lng} lat={alarm.lat} route={alarm.route} mapKey={mapKey} live={live} half={half} hydrants={closeUp ? alarm.hydrants : undefined} /></Suspense>
     </MonitorBoundary>
   )
   const located = alarm.lat !== null && alarm.lng !== null
@@ -151,13 +151,15 @@ function Others({ alarms }: { alarms: MonitorAlarm[] }) {
 type Props = {
   /** the alarms on the wall, the leading one first; never empty */
   alarms: MonitorAlarm[]; now: number; mapKey: string | null
+  /** the vehicles outside the Magazin */
+  live: LiveVehicle[]
   /** whether this station's alarms can be answered at all */
   answers: boolean
   /** the alerting system stopped answering: the numbers are from before that */
   answersOld: boolean
 }
 
-function OneAlarm({ alarms: [alarm, ...others], now, answers, answersOld, mapKey }: Props) {
+function OneAlarm({ alarms: [alarm, ...others], now, answers, answersOld, mapKey, live }: Props) {
   const { lines, order } = readAlarmText(alarm.text)
   // one short line stands with the title; the word «Meldung» says nothing there
   const only = lines.length === 1 ? lines[0].replace(MESSAGE, '') : undefined
@@ -168,7 +170,7 @@ function OneAlarm({ alarms: [alarm, ...others], now, answers, answersOld, mapKey
         <Where alarm={alarm} line={beside} />
         <div className={s.time}><b>{formatTime(new Date(now))}</b><span>{sinceAlarm(alarm, now)}</span></div>
       </header>
-      <Place alarm={alarm} lines={beside ? [] : lines} mapKey={mapKey} />
+      <Place alarm={alarm} lines={beside ? [] : lines} mapKey={mapKey} live={live} />
       <aside className={s.side}>
         <Vehicles alarm={alarm} order={order} />
         {answers && <Coming alarm={alarm} old={answersOld} />}
@@ -178,7 +180,7 @@ function OneAlarm({ alarms: [alarm, ...others], now, answers, answersOld, mapKey
   )
 }
 
-function Half({ alarm, now, answers, answersOld, mapKey }: Omit<Props, 'alarms'> & { alarm: MonitorAlarm }) {
+function Half({ alarm, now, answers, answersOld, mapKey, live }: Omit<Props, 'alarms'> & { alarm: MonitorAlarm }) {
   const { lines, order } = readAlarmText(alarm.text)
   const vehicles = vehicleLines(order, alarm.vehicles).lines.filter(({ place, vehicle }) => place !== null || vehicle?.at)
   return (
@@ -188,7 +190,7 @@ function Half({ alarm, now, answers, answersOld, mapKey }: Omit<Props, 'alarms'>
         <Heading alarm={alarm} />
       </header>
       {vehicles.length > 0 && <ol className={s.chips}>{vehicles.map(({ place, label, vehicle }) => <li key={`${place} ${label}`}>{place && <b>{place}</b>}{label}{vehicle?.at && <span> {vehicleState(vehicle)}</span>}</li>)}</ol>}
-      <Place alarm={alarm} lines={lines} mapKey={mapKey} half />
+      <Place alarm={alarm} lines={lines} mapKey={mapKey} live={live} half />
       {answers && <div className={s.halfAnswers}><Answers alarm={alarm} old={answersOld} /></div>}
     </section>
   )
@@ -215,7 +217,7 @@ function PlaceRow({ place: { n, alarm, vehicles, order, lines } }: { place: Open
   )
 }
 
-function ManyPlaces({ places, rows, others, now, mapKey }: { places: OpenPlace[]; rows: OpenPlace[]; others: MonitorAlarm[]; now: number; mapKey: string | null }) {
+function ManyPlaces({ places, rows, others, now, mapKey, live }: { places: OpenPlace[]; rows: OpenPlace[]; others: MonitorAlarm[] } & Pick<Props, 'now' | 'mapKey' | 'live'>) {
   const C = appConfig.copy.monitor
   const newest = places[places.length - 1].alarm
   const hidden = places.length - rows.length
@@ -237,7 +239,7 @@ function ManyPlaces({ places, rows, others, now, mapKey }: { places: OpenPlace[]
       <section className={s.map}>
         {located.length > 0 ? (
           <MonitorBoundary fallback={<p className={s.quiet}>{C.noMap}</p>}>
-            <Suspense fallback={null}><PlacesMap places={located} mapKey={mapKey} /></Suspense>
+            <Suspense fallback={null}><PlacesMap places={located} mapKey={mapKey} live={live} /></Suspense>
           </MonitorBoundary>
         ) : <p className={s.quiet}>{C.noPlace}</p>}
       </section>
@@ -245,9 +247,10 @@ function ManyPlaces({ places, rows, others, now, mapKey }: { places: OpenPlace[]
   )
 }
 
-export function AlarmScreen({ alarms, ...rest }: Props) {
+export function AlarmScreen({ alarms, positions, ...screen }: Omit<Props, 'live'> & { positions: MonitorPosition[] }) {
+  const rest = { ...screen, live: liveVehicles(positions, alarms) }
   const many = openPlaces(alarms)
-  if (many) return <ManyPlaces {...many} others={alarms.filter((a) => a.is_exercise !== alarms[0].is_exercise)} now={rest.now} mapKey={rest.mapKey} />
+  if (many) return <ManyPlaces {...many} others={alarms.filter((a) => a.is_exercise !== alarms[0].is_exercise)} now={rest.now} mapKey={rest.mapKey} live={rest.live} />
   if (!sharesTheWall(alarms)) return <OneAlarm alarms={alarms} {...rest} />
   return (
     <main className={s.two}>
