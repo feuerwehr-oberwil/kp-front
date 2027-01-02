@@ -4,9 +4,11 @@
 // the Rapport, large enough to read (backend/app/report). Only photos, only this
 // Einsatz — see the capture router's key set.
 
+import { useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { stripUnprintable } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { openPhoto } from '../lib/ui'
 import { IconButton } from '../components/Button'
 import { ShellLoader } from '../components/ShellLoader'
 import type { Workspace } from '../lib/incidents'
@@ -41,6 +43,19 @@ function CaptionField({ saved, write, label, disabled }: { saved: string; write:
   )
 }
 
+/** A photo in the list: a tap opens it large (lib/ui · openPhoto). A picture that did not load offers no
+ *  tap – the server gives a poster without a login none. */
+function PhotoThumb({ url, caption, filename }: { url: string; caption?: string; /** none: no download */ filename?: string }) {
+  const [failed, setFailed] = useState(false)
+  const label = appConfig.copy.preflight.attachmentsOpen
+  return (
+    <button type="button" className="report-att-thumb" title={label} aria-label={label} disabled={failed}
+      onClick={() => openPhoto(url, { caption, filename, download: !!filename })}>
+      <img src={url} alt="" onError={() => setFailed(true)} />
+    </button>
+  )
+}
+
 /** The Beilagen section: the photos with their captions, and the picker. */
 export function BeilagenSection({ busy, attachments, uploading, waiting, unkept, addBeilagen, removeBeilage, run }: Props) {
   const C = appConfig.copy.capture
@@ -51,7 +66,7 @@ export function BeilagenSection({ busy, attachments, uploading, waiting, unkept,
           <ul className="cv-beilagen-list">
             {attachments.map((a) => (
               <li key={a.id}>
-                <img src={a.url} alt="" />
+                <PhotoThumb url={a.url} caption={a.caption} filename={`foto-${a.id}.jpg`} />
                 <CaptionField saved={a.caption ?? ''} label={C.beilagenCaption} disabled={busy}
                   write={(v) => {
                     const caption = stripUnprintable(v).trim()
@@ -65,7 +80,7 @@ export function BeilagenSection({ busy, attachments, uploading, waiting, unkept,
             ))}
             {waiting.map((photo) => (
               <li key={photo.id}>
-                {photo.preview && <img src={photo.preview} alt="" />}
+                {photo.preview && <PhotoThumb url={photo.preview} />}
                 <span>{unkept ? C.photoUnkept : C.photoWaiting}</span>
               </li>
             ))}

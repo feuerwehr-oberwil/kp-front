@@ -306,6 +306,21 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     await waitFor(() => expect(screen.queryByText(C.photoWaiting)).toBeNull())
   })
 
+  it('a tap on a photo opens it large, and one that did not load offers no tap', async () => {
+    photoStore()
+    vi.spyOn(captureApi, 'uploadPhoto').mockResolvedValue({ id: 'm1', url: '/api/media/m1' })
+    render(<CaptureApp />)
+    pick(await photosOpen())
+    await waitFor(() => expect(workspace.attachments).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByText(C.photoWaiting)).toBeNull())
+    const thumb = screen.getByRole<HTMLButtonElement>('button', { name: appConfig.copy.preflight.attachmentsOpen })
+    fireEvent.click(thumb)
+    expect(document.querySelector('.photo-view-img')?.getAttribute('src')).toBe('/api/media/m1')
+    fireEvent.click(document.querySelector('.photo-view .ctx-x')!)
+    fireEvent.error(thumb.querySelector('img')!)
+    expect(thumb.disabled).toBe(true)
+  })
+
   it('a photo that is uploaded but not recorded stays in sight until its Beilage is saved', async () => {
     photoStore()
     vi.spyOn(captureApi, 'uploadPhoto').mockResolvedValue({ id: 'm1', url: '/api/media/m1' })
