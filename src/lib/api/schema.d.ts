@@ -5499,6 +5499,8 @@ export interface components {
         };
         /** Answer */
         Answer: {
+            /** Steps */
+            steps?: string[];
             /**
              * Status
              * @enum {string}
@@ -5518,21 +5520,6 @@ export interface components {
              * @default
              */
             digest?: string;
-            /**
-             * Turn
-             * @default 0
-             */
-            turn?: number;
-            /**
-             * Released
-             * @default false
-             */
-            released?: boolean;
-            /**
-             * Withdrawn
-             * @default false
-             */
-            withdrawn?: boolean;
         };
         /** Assignment */
         Assignment: {
@@ -6525,33 +6512,17 @@ export interface components {
         };
         /** Envelope */
         Envelope: {
+            /** Steps */
+            steps?: string[];
             /**
              * Sender
              * @enum {string}
              */
             sender: "kp-front" | "kp-rueck";
-            /**
-             * Incident
-             * Format: uuid
-             */
-            incident: string;
+            /** Incident */
+            incident: string | null;
             /** Peer */
             peer?: string | null;
-            /**
-             * Turn
-             * @default 0
-             */
-            turn?: number;
-            /**
-             * Released
-             * @default false
-             */
-            released?: boolean;
-            /**
-             * Withdrawn
-             * @default false
-             */
-            withdrawn?: boolean;
             /**
              * Version
              * @default 0

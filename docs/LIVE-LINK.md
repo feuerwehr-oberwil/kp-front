@@ -55,7 +55,8 @@ Only KP Front asks: every real Einsatz that runs there, or that ended within 24 
 - **Opened by hand in both apps:** the Einsatz of KP Front is a card at once, like every alarm, and that card asks
   «Gleicher Einsatz wie …?». «Verbinden» joins it into the older card, and the link goes along.
 - **Never a card that is deleted, in an archived Ereignis or in an Übung.** A card that is merged with an exercise card, or whose Ereignis
-  becomes an Übung, leaves the link at once, before anything of KP Front is written or shown.
+  becomes an Übung, loses every link and question in that moment, a released one too. The same goes for an Einsatz that
+  becomes an Übung in KP Front. Whatever the other app decided meanwhile changes nothing of that.
 - **Two Einsätze of KP Front on one card** (after «Zusammenführen»): the card's own connection goes on and the
   card asks which one counts.
 - **«Verbindung lösen»** is in both apps, and «Wieder verbinden» too. It takes away what came from the other
@@ -72,8 +73,14 @@ Only KP Front asks: every real Einsatz that runs there, or that ended within 24 
   the two machines are never compared.
 - **The answer says what the receiver holds,** version and fingerprint. When that is not what was sent, the sender counts on above it
   and sends again. So a backup restored in one of the apps heals by itself.
-- **«Verbindung lösen» is counted too** (`turn`), and so is a withdrawal (deleted, or an Übung). The later decision
-  wins; decided in both apps at the same time, they stay apart. A message from before the decision changes nothing, whatever it says.
+- **Each app keeps every step that was decided** (`steps`): a release, a withdrawal by KP Front (deleted, or an Übung),
+  and what was taken back. Both hold the union, so a late message, a lost one or a restored backup changes nothing of
+  it. «Wieder verbinden» takes back the releases its app knows: one that was tapped in the other app at the same time holds.
+  Whether an Einsatz is withdrawn is KP Front's alone to say. A message that does not know every step is answered
+  «apart», and nothing else of it is read.
+- **A decision goes again until the other app answers with exactly that one.** A refusal is no such answer. While the
+  Einsatz runs, KP Front repeats it every 10 minutes, so a restored backup hears of it too. KP Front keeps a deleted Einsatz's
+  withdrawal until then, and KP Rück says what was decided about a card that is no longer there.
 - **Each side keeps the other one's id.** A request or an answer that names another one than the connected one counts for
   nothing, and its refusal says nothing of what was decided here.
 - **After 100 seconds of silence** the values of the other app turn pale and keep the time they are from. Closed in both

@@ -10,8 +10,9 @@ one Einsatz. Two rules keep both sides equal, and no clock of two machines is co
 * **State** (`news`, `held`): the receiver keeps the newest version and answers which version AND which
   content it holds. A sender that reads another content than it sent counts on above that version and
   sends again, so a backup restored on either side heals by itself.
-* **Connection** (`Decision`, `later`): released or withdrawn, counted in `turn`. The higher turn is the
-  later decision. An envelope of an earlier turn is answered «apart» before anything else of it is read.
+* **Connection** (`Decision`, `heard`): released by a person in one of the apps, or withdrawn by KP Front.
+  Each app keeps every step it knows, and both hold the union. An envelope that does not know all steps
+  here is answered «apart» before anything else of it is read.
 
 ⚠️ The two apps are deployed one after the other. An unknown field is ignored, and a part of the
 state that is absent means «this sender does not say», never «empty».
@@ -21,7 +22,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta
 from typing import Literal, NamedTuple
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -52,6 +53,8 @@ KEY_MIN = 32
 TEXT_MAX = 10_000
 #: More ids than this of one person are left out by the sender.
 IDS_MAX = 20
+#: Far more changes of one connection than people make.
+STEPS_MAX = 1000
 
 
 class _Wire(BaseModel):
@@ -104,29 +107,56 @@ class State(_Wire):
 
 
 class Decision(NamedTuple):
-    """Whether the two may be connected, as one app decided it last."""
+    """Whether the two may be connected: everything that was decided about it, as far as one app knows.
 
-    #: Counted up with every change of the two below.
-    turn: int = 0
-    #: «Verbindung lösen», by a person in one of the apps.
-    released: bool = False
-    #: The Einsatz is not there for the other app: deleted, or an Übung. Only KP Front says so.
-    withdrawn: bool = False
+    «r…» is one release, «w…» one withdrawal, and «-r…» or «-w…» says that this one was taken back. So
+    «Wieder verbinden» takes back the releases its app knows, and no other."""
+
+    steps: frozenset[str] = frozenset()
+
+    def _open(self, kind: str) -> set[str]:
+        return {step for step in self.steps if step.startswith(kind) and f"-{step}" not in self.steps}
+
+    @property
+    def released(self) -> bool:
+        """«Verbindung lösen», by a person in one of the apps."""
+        return bool(self._open("r"))
+
+    @property
+    def withdrawn(self) -> bool:
+        """The Einsatz is not there for the other app: deleted, or an Übung. KP Front's own word."""
+        return bool(self._open("w"))
 
     @property
     def apart(self) -> bool:
         return self.released or self.withdrawn
 
+    def then(self, *, released: bool | None = None, withdrawn: bool | None = None) -> "Decision":
+        """The decision after this one was changed to what is given."""
+        steps = set(self.steps)
+        for kind, before, after in (("r", self.released, released), ("w", self.withdrawn, withdrawn)):
+            if after is not None and after != before:
+                steps |= {kind + uuid4().hex[:12]} if after else {f"-{step}" for step in self._open(kind)}
+        return Decision(frozenset(steps))
 
-class Envelope(_Wire):
+
+class _Said(_Wire):
+    """The decision an envelope and an answer carry."""
+
+    steps: list[str] = Field(default_factory=list, max_length=STEPS_MAX)
+
+    @property
+    def decision(self) -> Decision:
+        return Decision(frozenset(self.steps))
+
+
+class Envelope(_Said):
     sender: App
     #: The sender's id of its Einsatz, and the receiver's as far as the sender knows it. Both stay
-    #: the same for as long as the two are connected.
-    incident: UUID
+    #: the same for as long as the two are connected. Without the first, KP Rück only says what was
+    #: decided: no card of it is connected.
+    incident: UUID | None
     peer: UUID | None = None
-    turn: int = Field(default=0, ge=0)
-    released: bool = False
-    withdrawn: bool = False
     version: int = Field(default=0, ge=0)
     #: The fingerprint of `state` (`digest`), as the sender computed it.
     digest: str = Field(default="", max_length=64)
@@ -135,12 +165,8 @@ class Envelope(_Wire):
     place: Place | None = None
     alarms: list[AlarmRef] = Field(default_factory=list, max_length=50)
 
-    @property
-    def decision(self) -> Decision:
-        return Decision(self.turn, self.released, self.withdrawn)
 
-
-class Answer(_Wire):
+class Answer(_Said):
     #: linked: connected. unknown: no such Einsatz here. waiting: a person is asked there.
     #: paused: another system leads it now. apart: connected to another one, released or withdrawn.
     status: Literal["linked", "unknown", "waiting", "paused", "apart"]
@@ -149,13 +175,6 @@ class Answer(_Wire):
     #: The version the receiver holds now, and the fingerprint that came with it.
     have: int = 0
     digest: str = ""
-    turn: int = 0
-    released: bool = False
-    withdrawn: bool = False
-
-    @property
-    def decision(self) -> Decision:
-        return Decision(self.turn, self.released, self.withdrawn)
 
 
 def digest(state: State) -> str:
@@ -183,20 +202,28 @@ def next_version(own: int, have: int) -> int:
     return max(own, have) + 1
 
 
-def later(ours: Decision, theirs: Decision) -> Decision:
-    """The decision that holds. Decided in both apps at the same time, they stay apart."""
-    if ours.turn != theirs.turn:
-        return max(ours, theirs, key=lambda decision: decision.turn)
-    return Decision(ours.turn, ours.released or theirs.released, ours.withdrawn or theirs.withdrawn)
+class Heard(NamedTuple):
+    """What a message of the other app means for the connection."""
+
+    #: The decision that holds now.
+    decision: Decision
+    #: The other app holds exactly this one. Nothing else counts as «it knows».
+    confirmed: bool
 
 
-def heard(ours: Decision, theirs: Decision, *, known: UUID | None, named: UUID | None) -> Decision | None:
-    """The decision that holds after a message of the other app, an envelope or an answer. `known`: the
-    Einsatz this one is connected to, `named`: the one the message is about. None: it is about another one,
-    so nothing of it counts, and a refusal for that says nothing of the decision here."""
+def heard(app: App, ours: Decision, theirs: Decision, *, known: UUID | None, named: UUID | None) -> Heard | None:
+    """What an envelope or an answer with the decision `theirs` means to `app`, which holds `ours`. `known`:
+    the Einsatz this one is connected to, `named`: the one the message is about. None: it is about another
+    one, so nothing of it counts.
+
+    What both know together holds, so the order of the messages does not matter. Whether the Einsatz is there
+    is KP Front's alone to say: no message changes that in KP Front."""
     if known is not None and named is not None and known != named:
         return None
-    return later(ours, theirs)
+    holds = Decision(ours.steps | theirs.steps)
+    if app == FRONT:
+        holds = holds.then(withdrawn=ours.withdrawn)
+    return Heard(holds, confirmed=holds == theirs)
 
 
 def silent(last: datetime | None, now: datetime, *, closed: bool) -> bool:
