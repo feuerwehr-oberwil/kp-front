@@ -24,7 +24,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta
 from math import cos, hypot, radians
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, TypeGuard
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -253,8 +253,15 @@ def look(
     if track is None:
         return Track(value=_marked(value, Mark(at=0 if _empty(value) else version)))
     if same_value(track.value, value):
-        return track
-    if theirs is not None and same_value(theirs, value):
+        before = track.value
+        if not isinstance(before, Address) or _placed(before) or not _placed(value):
+            return track
+        # The first sure position of this address: later ones are measured from it.
+        found = before.model_copy(update={"lat": value.lat, "lng": value.lng, "rough": False})
+        if metres(before.model_copy(update={"rough": False}), found) <= SAME_PLACE_M:
+            return track.model_copy(update={"value": found})
+        # Somebody moved a pin that was only looked up: a change like any other.
+    elif theirs is not None and same_value(theirs, value):
         return take(theirs, have)
     return Track(value=_marked(value, Mark(at=version, after=track.seen, when=now)), seen=track.seen)
 
@@ -336,6 +343,11 @@ def same_value(a: Address | Contact, b: Address | Contact) -> bool:
     if isinstance(a, Contact) and isinstance(b, Contact):
         return (_words(a.name), _number(a.phone), a.none) == (_words(b.name), _number(b.phone), b.none)
     return False
+
+
+def _placed(value: Address | Contact) -> TypeGuard[Address]:
+    """An address with a position that was not only looked up."""
+    return isinstance(value, Address) and not value.rough and value.lat is not None and value.lng is not None
 
 
 def metres(a: Address, b: Address) -> float:

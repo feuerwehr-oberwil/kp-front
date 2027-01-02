@@ -126,6 +126,28 @@ def test_a_looked_up_position_is_never_a_difference():
     assert live_link.same_value(here, far.model_copy(update={"rough": True}))
 
 
+@pytest.mark.parametrize("before", [{}, {"lat": 47.5, "lng": 7.5, "rough": True}], ids=["no pin", "looked up"])
+def test_a_pin_is_measured_from_its_first_sure_position(before):
+    text = Address(address="Hauptstrasse 5", **before)
+    sure = Address(address="Hauptstrasse 5", lat=47.5, lng=7.5)
+    moved = sure.model_copy(update={"lat": 47.501})
+    first = live_link.look(None, text, None, version=1, have=0, now=NOW)
+    placed = live_link.look(first, sure, text, version=2, have=1, now=NOW)
+    assert placed.value.mark == first.value.mark, "a position that was found is no change"
+    assert live_link.judge(placed, moved.model_copy(update={"mark": Mark(at=2, after=1)})) == "theirs"
+    after = live_link.look(placed, moved, sure, version=3, have=1, now=NOW)
+    assert after.value.mark.at == 3
+
+
+def test_moving_a_looked_up_pin_is_a_change():
+    guess = Address(address="Hauptstrasse 5", lat=47.5, lng=7.5, rough=True)
+    first = live_link.look(None, guess, None, version=1, have=0, now=NOW)
+    moved = live_link.look(
+        first, Address(address="Hauptstrasse 5", lat=47.501, lng=7.5), None, version=2, have=1, now=NOW
+    )
+    assert (moved.value.mark.at, moved.value.lat) == (2, 47.501)
+
+
 def test_a_contact_is_one_value_of_name_and_number():
     anna = Contact(name="Muster  Anna", phone="061 111 11 11")
     assert live_link.same_value(anna, Contact(name="muster anna", phone="0611111111"))
