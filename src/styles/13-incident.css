@@ -1474,8 +1474,7 @@ button.rp-sign-row:disabled { cursor: default; }
 /* desktop: wider column, roomier cards — the phone-first paddings look cramped on a monitor */
 @media (min-width: 760px) {
   .cv-shell { max-width: 640px; gap: 16px; }
-  .cv-acc-body { --cv-body-pad: 24px; padding: 16px var(--cv-body-pad); gap: 12px; }
-  .cv-acc-head { padding: 12px 16px; }
+  .cv-part { padding-inline: var(--sp-5); }
 }
 .cv-head h1 { font: var(--fw-heavy) var(--fs-4) var(--body); color: var(--ink); margin: 0; }
 .cv-head p { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); margin: 2px 0 0; }
@@ -1544,6 +1543,15 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-count { display: grid; place-items: center; position: absolute; top: var(--sp-1); left: calc(50% + 12px);
   min-width: 20px; min-height: 20px; border-radius: var(--r-pill); color: var(--amber-strong);
   background: color-mix(in srgb, var(--amber) 16%, var(--surface)); }
+.cv-tab.done .cv-count { background: none; color: var(--green-strong); }
+.cv-tab.done[aria-current] .cv-count { color: inherit; }
+.cv-tab .cv-count svg { width: 16px; height: 16px; }
+/* a destination's state: words under its name beside the form, for a screen reader alone on the phone */
+.cv-tab-text small { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--amber-strong); }
+.cv-tab.done small { color: var(--ink-dim); }
+.cv-tab[aria-current] small { color: inherit; }
+.cv-form:not(.cv-wide) .cv-tab-text small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cv-wide .cv-tab-text { display: flex; flex-direction: column; gap: 2px; text-align: left; }
 .cv-main { min-width: 0; container-type: inline-size; }
 .cv-page { display: flex; flex-direction: column; gap: var(--sp-3); }
 .cv-page-title { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); }
@@ -1569,13 +1577,7 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-wide .cv-tab { flex-direction: row; justify-content: flex-start; gap: var(--sp-3); padding-inline: var(--sp-3);
   font-size: var(--fs-2); }
 .cv-wide .cv-count { position: static; margin-left: auto; }
-.cv-wide .cv-missing { margin-top: var(--sp-4); border-top: 1px solid var(--glass-edge); padding: var(--sp-3) 0;
-  background: none; border-radius: 0; gap: 0; flex-direction: column; flex-wrap: nowrap; align-items: stretch;
-  overflow-y: auto; }
-.cv-wide .cv-missing.pending { min-height: 128px; }
-.cv-wide .cv-missing h3 { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-2); }
-.cv-wide .cv-missing.pending h3 { color: var(--amber-strong); }
-.cv-wide .cv-missing .ip-btn { flex: none; justify-content: space-between; text-align: left; font-size: var(--fs-2); }
+.cv-wide .cv-output { margin-top: var(--sp-3); }
 @media (--narrow-phone) {
   .cv-form { --cv-gutter: var(--sp-3); }
   .cv-form .cv-head { margin-inline: calc(-1 * var(--cv-gutter)); padding-inline: var(--cv-gutter); }
@@ -1610,7 +1612,7 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-sticky-search { position: sticky; z-index: 3; top: var(--cv-head-h, 64px);
   margin: calc(-1 * var(--sp-2)) calc(-1 * var(--cv-gutter)); padding: var(--sp-2) var(--cv-gutter);
   background: var(--app-bg); background-attachment: fixed; }
-.cv-form:has(.cv-error) :is(.cv-sticky-search, .cv-acc-head) { position: static; }
+.cv-form:has(.cv-error) .cv-sticky-search { position: static; }
 .cv-form.cv-typing:not(.cv-wide) .cv-sidebar,
 .cv-typing:has(.cv-sticky-search) :is(.cv-status, .cv-page-title, .cv-start) { display: none; }
 .cv-start { margin: 0; display: flex; gap: var(--sp-2); align-items: center; color: var(--ink-dim);
@@ -1622,6 +1624,8 @@ button.rp-sign-row:disabled { cursor: default; }
    row; this only places them. */
 .cv-none { align-self: flex-start; }
 .cv-none.rz-none { align-self: stretch; }
+.cv-kontakt > .cv-none { align-self: stretch; }
+.cv-counts > .cv-none { grid-column: 1 / -1; justify-self: end; }
 /* Partnerorganisationen on the poster: organisation + one free line, same two fields the
    tablet asks for. Stacks on a phone, which is what the poster is scanned with. */
 .cv-partners { display: flex; flex-direction: column; gap: 8px; width: 100%; }
@@ -1693,7 +1697,7 @@ button.cv-row-glyph { color: var(--ink-faint); }
   .cv-page-title { gap: var(--sp-1); }
   .cv-page-title h2 { font-size: var(--fs-3); }
 }
-.cv-mittel { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cv-mittel { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); display: flex; flex-direction: column; gap: 4px; }
 .cv-mittel li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
   font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
 .cv-mittel-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -1724,14 +1728,16 @@ button.cv-row-glyph { color: var(--ink-faint); }
    lands. Opaque, since it covers rows. */
 .cv-error { flex: none; position: sticky; top: calc(var(--cv-head-h, 64px) + var(--sp-2)); z-index: 5;
   background: color-mix(in srgb, var(--warn-tone) 10%, var(--surface)); box-shadow: var(--e2); }
-.cv-row { display: grid; grid-template-columns: minmax(112px, 148px) 1fr; align-items: center;
+.cv-row { display: grid; grid-template-columns: minmax(112px, 188px) 1fr; align-items: start;
   gap: 8px 12px; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
 .cv-row > span:first-child { min-width: 0; }
 .cv-row-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 /* Kontaktperson: name + Telefon on one line where the card is wide enough; the phone half
    wraps whole below the name on a narrow phone. Mirrors the Rapport row (.rz-kontakt). */
 .cv-kontakt .cv-kontakt-name { flex: 3 1 170px; width: auto; min-width: 0; }
-.cv-kontakt .cv-kontakt-tel { flex: 2 1 120px; width: auto; min-width: 0; }
+.cv-kontakt .cv-kontakt-tel { flex: 2 1 168px; width: auto; min-width: 0; }
+/* an empty field has no ✕, so its hint may use that room */
+.cv-kontakt .ci-input:placeholder-shown { padding-right: 12px; }
 /* dial link in button clothes — same 44px height the fields on this card have */
 .cv-call { flex: none; display: inline-flex; align-items: center; justify-content: center;
   min-height: 44px; min-width: 44px; border-radius: var(--r-sm);
@@ -1743,9 +1749,9 @@ button.cv-row-glyph { color: var(--ink-faint); }
    stops iOS' focus auto-zoom. (Feedback 2026-07-18) */
 @container (width < 560px) {
   .cv-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .cv-row > span:first-child { font-size: var(--fs-1); color: var(--ink-dim); }
+  .cv-row > .cv-label { min-height: 0; font-size: var(--fs-1); color: var(--ink-dim); }
   .cv-kontakt .cv-kontakt-name { flex-basis: 100%; }
-  .cv-row .cv-input, .cv-acc .cv-input { min-height: 48px; font-size: var(--fs-3); }
+  .cv-row .cv-input, .cv-part .cv-input { min-height: 48px; font-size: var(--fs-3); }
 }
 /* a person's time wears the stacked face (DateTimeField `stacked`, owner pick A «Gestapelt»
    13.11.2026): «von 12.11.» over «23:37» in ≈ the clock-only width, so the name keeps one line
@@ -1819,8 +1825,6 @@ button.cv-row-glyph { color: var(--ink-faint); }
 .cv-matgroup-head { padding: 8px 0 2px; }
 .cv-mittel li.used .cv-mittel-label { font-weight: var(--fw-bold); }   /* used = the row's ink, bold; red is not «used» (sweep 09.11.2026, UI.5) */
 .cv-textarea { min-height: 64px; resize: vertical; width: 100%; box-sizing: border-box; }
-.cv-row.top { align-items: start; }
-.cv-row.top > span:first-child { padding-top: 12px; }
 .cv-subhead { font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); margin-top: 2px; }
 .cv-zgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; width: 100%; min-width: 0; }
 .cv-zrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -1853,44 +1857,26 @@ button.cv-row-glyph { color: var(--ink-faint); }
   border-radius: var(--r-pill); border: 1px solid var(--glass-line); background: var(--surface-veil);
   font-size: var(--fs-1); color: var(--ink-dim); }
 /* Outputs sit after the last field on a phone and stay in the rail on a wide screen. */
-.cv-output, .cv-abschluss .cv-row { display: flex; flex-direction: column; align-items: stretch;
-  gap: var(--sp-3); border-top: 1px solid var(--glass-edge); padding-top: var(--sp-4); }
-.cv-abschluss { gap: var(--sp-4); }
-.cv-abschluss .cv-row > span:first-child { color: var(--ink); font-size: var(--fs-3); font-weight: var(--fw-bold); }
-.cv-abschluss .timefield, .cv-abschluss .cv-rueck-name { flex: 1 1 100%; }
-.cv-abschluss .timefield > :first-child { flex: 1; }
+.cv-output { display: flex; flex-direction: column; gap: var(--sp-3); }
 .cv-pdfbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .cv-pdfbar .ip-btn { flex: 1 1 140px; padding-inline: var(--sp-2); min-height: 48px; }
-.cv-wide .cv-output { padding-inline: var(--sp-1); }
+.cv-wide .cv-output { padding: var(--sp-4) var(--sp-1) 0; border-top: 1px solid var(--glass-edge); }
 .cv-wide .cv-pdfbar .ip-btn { flex-basis: 100%; }
 .cv-rueck-name { flex: 1; min-width: 180px; }
+/* the Rückmeldung: a name whole on its line, its time and «Entfällt» under it */
+.cv-row-controls > .cv-rueck-name { flex-basis: 100%; }
 
-/* Only the Rapport groups collapse. */
-/* ONE global scroll (no nested list scroll): the card must NOT clip (overflow kills
-   position:sticky), so the card look lives on head+body instead of the section */
-/* gap: 0 — the base .cv-card's 10px gutter pushed the head off its own body, so an open
-   section read as a floating title above an unrelated block instead of one card */
-.cv-acc-card { padding: 0; gap: 0; overflow: visible; background: none; }
-.cv-acc-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
-  gap: var(--sp-1) var(--sp-2); width: 100%; min-height: 56px; padding: var(--sp-3) var(--sp-4);
-  border: none; color: var(--ink); cursor: pointer; text-align: left; border-radius: var(--r-ctl);
-  /* pins right under the page header while its (long) section is open — collapsing or
-     jumping back is always one tap; same glass treatment as .cv-head for the stuck state */
-  position: sticky; top: calc(var(--cv-head-h, 64px) - 1px); z-index: 4;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-/* open = the body's own surface, no seam: the head IS the top of the card it opened. The
-   opaque base stays under the veil so the sticky head never goes see-through mid-scroll. */
-.cv-acc-head.on { border-radius: var(--r-ctl) var(--r-ctl) 0 0;
-  background: linear-gradient(var(--surface-veil), var(--surface-veil)), var(--surface); }
-.cv-acc-label { font: var(--fw-bold) var(--fs-3) var(--body); overflow-wrap: anywhere; }
-.cv-acc-sub { grid-column: 1; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-dim); }
-.cv-acc-head.on .cv-acc-sub { display: none; }
-.cv-acc-head svg { grid-area: 1 / 2 / 3; width: 16px; height: 16px; color: var(--ink-dim); }
-.cv-acc-body { --cv-body-pad: 16px;
-  display: flex; flex-direction: column; gap: 12px; padding: 12px var(--cv-body-pad) 16px; min-width: 0;
-  background: var(--surface-veil); border-radius: 0 0 var(--r-ctl) var(--r-ctl); }
-.cv-acc-body > * { max-width: 100%; min-width: 0; }
+/* The parts of the Rapport page, all open (capture/RapportPart). */
+/* one surface with the side column and the Mannschaft's rows */
+.cv-part, .cv-mittel { background: var(--surface); }
+.cv-part { min-width: 0; }
+.cv-part > * { max-width: 100%; min-width: 0; }
+.cv-part h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.cv-part h3 small { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+/* as tall as one control, so the words stand on the line of the row's first field */
+.cv-label { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--sp-1) var(--sp-2); min-height: var(--tap); }
+.cv-open { padding: 2px var(--sp-2); border-radius: var(--r-pill); background: var(--amber-16); color: var(--amber-strong);
+  font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); }
 /* Confirm modal — fronts Rapport-PDF and Ausdrucken (no accidental paper). It goes through
    `src/lib/overlays` · Overlay now, so the scrim is the shared `.ui-backdrop` and its own
    `.cv-modal-ovl` grid parent is gone: Base UI portals Backdrop and Popup as SIBLINGS, which

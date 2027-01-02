@@ -210,8 +210,11 @@ Owner pick A «Ein Feld» (`components/TimeField · DateTimeField`, header there
 ## QR entry and the Einsatzjournal
 
 The QR page opens Anwesenheit first. The four destinations stay at the bottom on phones.
-A wide screen puts them next to the open fields and the output buttons. Each missing step
-opens its field. Only the steps the poster can answer appear here. The tablet still checks
+A wide screen puts them beside the form, above the output buttons. Each destination says what it
+still misses: a number on the phone, words on a wide screen. «Abschluss» lists every missing step,
+and a step opens its field. The field itself carries «offen». All parts of the Rapport stand open,
+and a part that may stay empty says «falls nötig». Kontaktperson, Gerettete, Rückmeldung ELZ and
+Material also take the tablet's «Entfällt» / «Keine». Only the steps the poster can answer appear here. The tablet still checks
 all of them. An incomplete report can be printed, with confirmation for both PDF and print.
 
 For a first arrival, choose Magazin or Vor Ort directly. The proposed time is the alarm time.

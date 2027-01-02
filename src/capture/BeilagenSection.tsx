@@ -5,21 +5,18 @@
 // Einsatz — see the capture router's key set.
 
 import { appConfig } from '../config/appConfig'
-import { fillTemplate, stripUnprintable } from '../lib/format'
+import { stripUnprintable } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { IconButton } from '../components/Button'
 import { ShellLoader } from '../components/ShellLoader'
 import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
-import { AccSection } from './AccSection'
+import { RapportPart } from './RapportPart'
 import { useFieldDraft } from '../lib/useFieldDraft'
 import type { WaitingPhoto } from '../lib/useWaitingPhotos'
 
 
-/** the shell's wiring for one section (CaptureApp owns which one is open) */
-type Shell = { open: boolean; onToggle: () => void; sectionRef: (el: HTMLElement | null) => void }
-
-type Props = Shell & {
+type Props = {
   busy: boolean
   attachments: { id: string; url: string; caption?: string }[]
   /** a batch upload is running (CaptureApp · addBeilagen) */
@@ -34,8 +31,8 @@ type Props = Shell & {
   run: (action: CaptureAction) => Promise<Workspace | null>
 }
 
-/** A photo's caption, written when it is left – also when it goes without a blur, the page left or
- *  the section closed under it (lib/useFieldDraft, UX pattern sweep 29.11.2026). */
+/** A photo's caption, written when it is left – also when it goes without a blur, when the page
+ *  is left (lib/useFieldDraft). */
 function CaptionField({ saved, write, label, disabled }: { saved: string; write: (v: string) => void; label: string; disabled: boolean }) {
   const draft = useFieldDraft(saved, write)
   return (
@@ -45,12 +42,10 @@ function CaptionField({ saved, write, label, disabled }: { saved: string; write:
 }
 
 /** The Beilagen section: the photos with their captions, and the picker. */
-export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments, uploading, waiting, unkept, addBeilagen, removeBeilage, run }: Props) {
+export function BeilagenSection({ busy, attachments, uploading, waiting, unkept, addBeilagen, removeBeilage, run }: Props) {
   const C = appConfig.copy.capture
   return (
-    <AccSection open={open} label={C.beilagenHead}
-      sub={attachments.length ? fillTemplate(C.beilagenCount, { n: attachments.length }) : C.beilagenNone}
-      onToggle={onToggle} sectionRef={sectionRef}>
+    <RapportPart label={C.beilagenHead} optional>
       <div className="cv-beilagen">
         {attachments.length + waiting.length > 0 && (
           <ul className="cv-beilagen-list">
@@ -86,6 +81,6 @@ export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments,
             onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void addBeilagen(files) }} />
         </label>
       </div>
-    </AccSection>
+    </RapportPart>
   )
 }
