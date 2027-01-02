@@ -65,30 +65,32 @@ function Pin({ lng, lat, n }: { lng: number; lat: number; n?: string }) {
 const LIVE_TONE = { left: s.liveLeft, on_scene: s.liveOnScene, back: undefined, station: undefined }
 
 /** The vehicles where they are now: a dot on the spot, the name below it. Names that would cover each other
- *  stand one below the other, above the dot where the map ends below it. */
+ *  or the dot of another vehicle stand one below the other, above the dot where the map ends below it. */
 function Live({ vehicles }: { vehicles: LiveVehicle[] }) {
   const { current: map } = useMap()
   if (!map) return null
   const size = Math.max(17, Math.min(window.innerWidth * 0.0135, window.innerHeight * 0.024))
   const line = size * 1.9
+  const { clientWidth, clientHeight } = map.getContainer()
+  const dots = vehicles.map((v) => ({ v, ...map.project([v.lng, v.lat]) }))
+    .filter(({ x, y }) => x >= 0 && y >= 0 && x <= clientWidth && y <= clientHeight)
   const taken: { x: number; y: number; w: number }[] = []
-  return vehicles.map((v) => {
-    const { x, y } = map.project([v.lng, v.lat])
-    const { clientWidth, clientHeight } = map.getContainer()
-    if (x < 0 || y < 0 || x > clientWidth || y > clientHeight) return null
+  return dots.map(({ v, x, y }) => {
     const w = size * (v.label.length * 0.9 + 1.5) // wide enough for «MaWa» in bold
-    const covered = (at: number) => taken.some((t) => Math.abs(t.x - x) < (t.w + w) / 2 && Math.abs(t.y - at) < line)
+    const middle = Math.min(Math.max(x, w / 2), clientWidth - w / 2)
+    const covers = (at: number) => taken.some((t) => Math.abs(t.x - middle) < (t.w + w) / 2 && Math.abs(t.y - at) < line)
+      || dots.some((d) => Math.abs(d.x - middle) < (w + size) / 2 && d.y > at - size / 2 && d.y < at + line)
     let top = y + size * 0.7
-    while (covered(top)) top += line / 4
+    while (covers(top)) top += line / 4
     if (top + line > clientHeight) {
       top = y - size * 0.7 - line
-      while (covered(top)) top -= line / 4
+      while (covers(top)) top -= line / 4
     }
-    taken.push({ x, y: top, w })
+    taken.push({ x: middle, y: top, w })
     return (
       <Fragment key={v.label}>
         <Marker longitude={v.lng} latitude={v.lat} anchor="center"><i className={cx(s.liveDot, v.state && LIVE_TONE[v.state])} /></Marker>
-        <Marker longitude={v.lng} latitude={v.lat} anchor="top" offset={[0, top - y]}>
+        <Marker longitude={v.lng} latitude={v.lat} anchor="top" offset={[middle - x, top - y]}>
           <span className={cx(s.live, v.state && LIVE_TONE[v.state])} style={{ fontSize: size }}>{v.label}</span>
         </Marker>
       </Fragment>
