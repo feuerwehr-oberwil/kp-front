@@ -727,7 +727,8 @@ const humanTrupp = (o: HasId): unknown => {
  */
 /** A Zeiten row's `manual` without a time to protect would only block the machine's next stamp
  *  (backend api/alarms · apply_milestones skips a manual row) — so it goes with the last time. */
-const hasTime = (r: HasId): boolean => ['ausgerueckt', 'vorOrt', 'zurueck', 'alarmedAt'].some((k) => r[k])
+const TIMES = ['ausgerueckt', 'vorOrt', 'zurueck', 'alarmedAt'] as const
+const hasTime = (r: HasId): boolean => TIMES.some((k) => r[k])
 const withoutBareManual = (r: HasId): HasId => {
   if (!('manual' in r) || hasTime(r)) return r
   const { manual: _m, ...rest } = r
@@ -755,11 +756,13 @@ function mergeReportMeta(
     // lands), a hand-typed Zurück stays protected.
     const baseRow = new Map(b.map((r) => [r.id, r]))
     const asCleared = (r: HasId, other: HasId | undefined): HasId => {
-      // the server moved the times to another Einsatz (backend · vehicle_reassign): not a person's
-      // «clear», so a row typed by hand meanwhile stays whole
-      if (other?.manual && asRecord(r.gps).movedTo) return { ...other, gps: r.gps }
       const { ausgerueckt: _a, vorOrt: _v, zurueck: _z, alarmedAt: _g, manual: _m, ...rest } = r
-      return other?.manual ? { ...rest, manual: true } : rest
+      if (!other?.manual) return rest
+      // the server moved the times to another Einsatz (backend · vehicle_reassign): not a person's
+      // «clear», so a time typed meanwhile stays; one that nobody touched went with the move
+      const before = baseRow.get(r.id)
+      const typed = asRecord(r.gps).movedTo ? TIMES.filter((k) => other[k] && other[k] !== before?.[k]) : []
+      return { ...rest, ...Object.fromEntries(typed.map((k) => [k, other[k]])), manual: true }
     }
     const side = (own: HasId[], other: HasId[]) => {
       const ids = new Set(own.map((r) => r.id)), otherRow = new Map(other.map((r) => [r.id, r]))

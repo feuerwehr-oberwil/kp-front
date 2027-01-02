@@ -6,10 +6,12 @@ The GPS sweep (app/vehicle_presence) sees where the vehicle stands: when that is
 Einsatz, the two times move there.
 
 * Moved: the automatic times of a vehicle that was never on scene at the Einsatz that holds them.
-  A row typed by hand (`manual`) keeps its times, on both sides.
+  A row typed by hand (`manual`) keeps its times, on both sides; at the new Einsatz it gets
+  only the ones it lacks.
 * Both Einsätze need a coordinate: without one nobody can say the vehicle was not there.
 * The old Einsatz keeps `gps.movedTo` on the vehicle's row: a milestone that still comes in for it
   (the later «zurück», a repeated delivery) goes to the new Einsatz (api/alarms · milestones).
+  `gps.movedLeft` is the departure that moved: a later one is a new trip and ends that.
   An arrival at the old Einsatz after all rewrites the `gps` block and ends that.
 * The Verlauf is append-only: the old Einsatz gets a row that corrects, the new one the times.
 """
@@ -171,14 +173,16 @@ async def _move(
         return False
     times = {f: old[f] for f, _ in MOVED_FIELDS if old.get(f)}
     kept = {k: v for k, v in old.items() if k not in times}
-    kept["gps"] = {"zone": "away", "fahrten": 0, "movedTo": str(new_id)}
+    kept["gps"] = {"zone": "away", "fahrten": 0, "movedTo": str(new_id), "movedLeft": old["ausgerueckt"]}
     await cas_workspace(db, old_id, lambda ws: (_with_row(ws, kept), True))
     said = [(verb, at) for field, verb in MOVED_FIELDS if (at := vp.parse_time(times.get(field)))]
     what = " und ".join(f"«{verb} {_time_of_day(at)}»" for verb, at in said)
     text = f"{label} nicht hier: {what} {'gehören' if len(said) > 1 else 'gehört'} zum Einsatz «{title}»"
     await append_system_row(db, old_id, icon="truck", text=text)
-    if not new.get("manual"):
-        await cas_workspace(db, new_id, lambda ws: (_with_row(ws, {"id": vehicle, **new, **times}), True))
-        for verb, at in said:
+    lacking = {f: t for f, t in times.items() if not (new.get("manual") and new.get(f))}
+    if lacking:
+        await cas_workspace(db, new_id, lambda ws: (_with_row(ws, {"id": vehicle, **new, **lacking}), True))
+    for field, verb in MOVED_FIELDS:
+        if at := vp.parse_time(lacking.get(field)):
             await append_system_row(db, new_id, icon="truck", text=f"{label} {verb} {_time_of_day(at)}", at=at)
     return True

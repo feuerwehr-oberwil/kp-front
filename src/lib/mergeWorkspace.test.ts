@@ -1148,6 +1148,19 @@ describe('mergeWorkspace — reportMeta Zeiten grid', () => {
     }
   })
 
+  it('…but only the typed one: a time nobody touched went with the move, a cleared one stays cleared', () => {
+    const gps = { zone: 'away', fahrten: 0, movedTo: 'x' }
+    const zeiten = (row: Record<string, unknown> | null) => ({ reportMeta: { fahrzeuge: row ? [{ id: 'tlf', ...row }] : [] } })
+    const left = '2026-12-12T03:02:00Z', back = '2026-12-12T03:40:00Z'
+    const merged = (...sides: Parameters<typeof mergeWorkspace>) =>
+      (mergeWorkspace(...sides) as { reportMeta: { fahrzeuge: unknown[] } }).reportMeta.fahrzeuge
+    const base = zeiten({ ausgerueckt: left }), typed = zeiten({ ausgerueckt: left, zurueck: back, manual: true })
+    expect(merged(base, typed, zeiten({ gps }))).toEqual([{ id: 'tlf', zurueck: back, manual: true, gps }])
+    expect(merged(base, zeiten({ gps }), typed)).toEqual([{ id: 'tlf', zurueck: back, manual: true, gps }])
+    const later = zeiten({ zurueck: back, manual: true, gps })
+    expect(merged(later, zeiten(null), later)).toEqual([{ id: 'tlf', gps }])
+  })
+
   it('clearing the only time of a machine row keeps a time the other side typed, protected', () => {
     const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z' }] } }
     const cleared = { reportMeta: { fahrzeuge: [] } }

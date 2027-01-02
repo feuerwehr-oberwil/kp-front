@@ -80,7 +80,7 @@ async def test_the_departure_moves_to_where_the_vehicle_arrives(db_session, eins
 
     assert await _vehicle(db_session, guessed) == {
         "id": "tlf",
-        "gps": {"zone": "away", "fahrten": 0, "movedTo": str(real.id)},
+        "gps": {"zone": "away", "fahrten": 0, "movedTo": str(real.id), "movedLeft": LEFT.isoformat()},
     }
     row = await _vehicle(db_session, real)
     assert (row["ausgerueckt"], row["vorOrt"]) == (LEFT.isoformat(), arrived.isoformat())
@@ -141,19 +141,63 @@ async def test_times_typed_at_the_real_einsatz_stay(db_session, einsaetze):
     assert (await _vehicle(db_session, real))["ausgerueckt"] == typed["ausgerueckt"]
 
 
-async def test_later_milestones_of_the_alarm_follow_the_vehicle(client, db_session, einsaetze, monkeypatch):
-    """The alerting system keeps reporting for the alarm it guessed: «zurück» reaches the real
-    Einsatz, and a repeated «ausgerückt» does not come back at the guessed one."""
-    monkeypatch.setattr(settings, "alarm_webhook_secret", "hook-secret-123")
+async def test_an_arrival_typed_at_the_real_einsatz_stays_and_the_departure_joins_it(db_session, einsaetze):
     guessed, real = einsaetze
+    typed = {"id": "tlf", "vorOrt": (LEFT + timedelta(minutes=4)).isoformat(), "manual": True}
+    real.map_workspace_json = {"reportMeta": {"fahrzeuge": [typed]}}
+    await db_session.commit()
     await _tick(db_session, DEPOT, LEFT)
-    await _stay(db_session, REAL, LEFT + timedelta(minutes=5))
+    assert await _stay(db_session, REAL, LEFT + timedelta(minutes=5)) == 1
+    row = await _vehicle(db_session, real)
+    assert (row["ausgerueckt"], row["vorOrt"], row["manual"]) == (LEFT.isoformat(), typed["vorOrt"], True)
 
-    async def report(**times) -> int:
+
+@pytest.fixture
+def report(client, monkeypatch):
+    """The alerting system reports times of the TLF for the alarm it guessed."""
+    monkeypatch.setattr(settings, "alarm_webhook_secret", "hook-secret-123")
+
+    async def send(**times) -> int:
         body = {"source": "dispatch", "source_id": "a-1", "vehicles": [{"id": "tlf", **times}]}
         r = await client.post("/api/alarms/milestones", json=body, headers={"X-Webhook-Secret": "hook-secret-123"})
         assert r.status_code == 200
         return r.json()["applied"]
+
+    return send
+
+
+async def test_a_new_trip_after_the_move_counts_at_the_alarm_again(db_session, einsaetze, report):
+    guessed, real = einsaetze
+    await _tick(db_session, DEPOT, LEFT)
+    await _stay(db_session, REAL, LEFT + timedelta(minutes=5))
+    back, again, home = ((LEFT + timedelta(minutes=m)).isoformat() for m in (9, 12, 30))
+    await report(zurueck=back)
+    assert await report(ausgerueckt=again)
+    assert await report(zurueck=home) == 1
+    first, second = await _vehicle(db_session, real), await _vehicle(db_session, guessed)
+    assert (first["ausgerueckt"], first["zurueck"]) == (LEFT.isoformat(), back)
+    assert (second["ausgerueckt"], second["zurueck"]) == (again, home)
+
+
+async def test_a_new_trip_never_reaches_the_other_einsatz_when_a_time_was_typed_here(db_session, einsaetze, report):
+    guessed, real = einsaetze
+    await _tick(db_session, DEPOT, LEFT)
+    await _stay(db_session, REAL, LEFT + timedelta(minutes=5))
+    row = {**await _vehicle(db_session, guessed), "vorOrt": LEFT.isoformat(), "manual": True}
+    guessed.map_workspace_json = {"reportMeta": {"fahrzeuge": [row]}}
+    await db_session.commit()
+    await report(ausgerueckt=(LEFT + timedelta(minutes=12)).isoformat())
+    assert (await _vehicle(db_session, real))["ausgerueckt"] == LEFT.isoformat()
+    typed = await _vehicle(db_session, guessed)
+    assert typed["vorOrt"] == LEFT.isoformat() and "movedTo" not in typed["gps"]
+
+
+async def test_later_milestones_of_the_alarm_follow_the_vehicle(db_session, einsaetze, report):
+    """The alerting system keeps reporting for the alarm it guessed: «zurück» reaches the real
+    Einsatz, and a repeated «ausgerückt» does not come back at the guessed one."""
+    guessed, real = einsaetze
+    await _tick(db_session, DEPOT, LEFT)
+    await _stay(db_session, REAL, LEFT + timedelta(minutes=5))
 
     back = (LEFT + timedelta(minutes=9)).isoformat()
     assert await report(zurueck=back) == 1

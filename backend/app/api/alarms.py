@@ -48,6 +48,7 @@ from ..live_wait import notify_after_commit, workspace_topic
 from ..models import DiveraEmergency, Incident, JournalEntry
 from ..push import notify_new_alarm
 from ..schemas import MAX_DIVERA_ID, RESERVED_ALARM_SOURCES, AlarmIn, AlarmOut, MilestonesIn, MilestonesOut
+from ..vehicle_presence import parse_time
 
 router = APIRouter(prefix="/alarms", tags=["alarms"])
 
@@ -397,7 +398,7 @@ def apply_milestones(
     («back at the depot») is this webhook's alone: the server never writes it (25.09.2026).
 
     A vehicle whose times moved to another Einsatz (`gps.movedTo`, app/vehicle_reassign) is
-    skipped: the endpoint applies its milestones there."""
+    skipped: the endpoint applies its milestones there. Its next departure counts here again."""
     base = dict(ws or {})
     rm = dict(base.get("reportMeta") or {})
     changed = 0
@@ -428,7 +429,16 @@ def apply_milestones(
             fahrzeuge.append(cur)
             vby_id[v.id] = cur
         gps = cur.get("gps")
-        if cur.get("manual") or (isinstance(gps, dict) and gps.get("movedTo")):
+        if isinstance(gps, dict) and gps.get("movedTo"):
+            # Its trip went to another Einsatz (app/vehicle_reassign) and so do the times of that
+            # trip. A later departure is a new trip, and that one is the alarm's again.
+            left = parse_time(v.ausgerueckt.isoformat()) if v.ausgerueckt else None
+            moved_left = parse_time(gps.get("movedLeft"))
+            if left is None or moved_left is None or left <= moved_left:
+                continue
+            gps = cur["gps"] = {k: g for k, g in gps.items() if k not in ("movedTo", "movedLeft")}
+            changed += 1
+        if cur.get("manual"):
             continue
         server_owned = set(gps.get("owns") or []) if isinstance(gps, dict) else set()
         for field, verb in verbs.items():
@@ -504,43 +514,43 @@ async def _apply_and_store(
     payload: MilestonesIn,
     group_labels: dict[str, str],
     vehicle_labels: dict[str, str],
-) -> tuple[int, list[tuple[str, datetime]]]:
+) -> tuple[int, list[tuple[str, datetime]], dict[str, uuid.UUID]]:
     """Upsert the milestone values into the incident's workspace blob. Returns
-    (changed_count, journal rows as (text, at)) — both empty when the values were already there."""
-    out: tuple[int, list[tuple[str, datetime]]] = (0, [])
+    (changed_count, journal rows as (text, at), vehicles skipped because their trip went to another
+    Einsatz → that Einsatz) — the first two empty when the values were already there."""
+    from ..vehicle_reassign import moved_to
+
+    out: tuple[int, list[tuple[str, datetime]], dict[str, uuid.UUID]] = (0, [], {})
 
     def mutate(ws: dict | None) -> tuple[dict, bool]:
         nonlocal out
         new_ws, changed, journal_texts = apply_milestones(ws, payload, group_labels, vehicle_labels)
-        out = (changed, journal_texts)
+        moved = {v.id: to for v in payload.vehicles if (to := moved_to(new_ws, v.id))}
+        out = (changed, journal_texts, moved)
         return new_ws, bool(changed)
 
-    if not await cas_workspace(db, incident_id, mutate):
-        return 0, []
+    await cas_workspace(db, incident_id, mutate)
     return out
 
 
 async def _apply_where_moved(
-    db: AsyncSession, incident_id: uuid.UUID, payload: MilestonesIn, vehicle_labels: dict[str, str]
+    db: AsyncSession, moved: dict[str, uuid.UUID], payload: MilestonesIn, vehicle_labels: dict[str, str]
 ) -> int:
-    """The milestones of the vehicles that stand at another Einsatz than the alarm's
-    (app/vehicle_reassign): applied and written there. Returns how many changed something.
+    """The milestones of the vehicles whose trip went to another Einsatz than the alarm's
+    (`moved`, as _apply_and_store skipped them): applied and written there. Returns how many
+    changed something.
     ⚠️ Commits before each of them: the alarm's Einsatz and then another one, locked in one
     transaction, could deadlock with an observer that walks them by id."""
-    from ..vehicle_reassign import moved_to
     from .journal import append_system_row
 
-    if not payload.vehicles:
-        return 0
-    ws = (await db.execute(select(Incident.map_workspace_json).where(Incident.id == incident_id))).scalar_one()
     applied = 0
     for v in payload.vehicles:
-        target = moved_to(ws, v.id)
+        target = moved.get(v.id)
         if target is None or await db.get(Incident, target) is None:
             continue
         await db.commit()
         only = MilestonesIn(divera_id=payload.divera_id, vehicles=[v])
-        changed, rows = await _apply_and_store(db, target, only, {}, vehicle_labels)
+        changed, rows, _ = await _apply_and_store(db, target, only, {}, vehicle_labels)
         applied += changed
         for text, at in rows:
             await append_system_row(db, target, icon="truck", text=text, at=at)
@@ -633,7 +643,7 @@ async def milestones(
 
     # Server-side blob write: bumps the rev so polling clients pick it up and merge.
     # A racing client PUT can win LWW on these keys; the next milestone heals it.
-    changed, journal_texts = await _apply_and_store(db, inc.id, payload, group_labels, vehicle_labels)
+    changed, journal_texts, moved = await _apply_and_store(db, inc.id, payload, group_labels, vehicle_labels)
 
     # «No geocoder hit fits» is about the alarm's own address: an alarm attached to another
     # Einsatz brings its times there, never its address verdict. Before the origin below: the
@@ -660,5 +670,5 @@ async def milestones(
         for text, at in journal_texts:
             await append_system_row(db, inc.id, icon="truck", text=text, at=at)
         await db.flush()
-    elsewhere = await _apply_where_moved(db, inc.id, payload, vehicle_labels)
+    elsewhere = await _apply_where_moved(db, moved, payload, vehicle_labels)
     return MilestonesOut(incident_id=inc.id, applied=changed + elsewhere)

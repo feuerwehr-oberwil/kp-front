@@ -203,6 +203,8 @@ export interface FahrzeugGps {
   /** the Einsatz this vehicle's times went to: GPS showed it there and never here
    *  (backend · app/vehicle_reassign) */
   movedTo?: string
+  /** the departure that went there; a later one is a new trip and counts here again */
+  movedLeft?: string
 }
 
 /** Per-incident, SYNCED operational settings — part of the workspace blob, so they
