@@ -319,8 +319,9 @@ async def _post(client: httpx.AsyncClient, envelope: Envelope) -> Answer | httpx
 
 
 async def _locked(db: AsyncSession, incident_id: uuid.UUID) -> tuple[KpRueckLink | None, Incident | None]:
-    """A link and its Einsatz, the Einsatz first: the order a delete takes them in."""
-    inc = await db.get(Incident, incident_id, with_for_update={"read": True, "key_share": True}, populate_existing=True)
+    """A link and its Einsatz. The Einsatz first, in the mode a row of the Verlauf takes it in: two that
+    take them in another order, or need more of the Einsatz later, would wait for each other."""
+    inc = await db.get(Incident, incident_id, with_for_update=True, populate_existing=True)
     return await db.get(KpRueckLink, incident_id, with_for_update=True, populate_existing=True), inc
 
 
@@ -546,7 +547,7 @@ async def views(db: AsyncSession, incidents: list[Incident]) -> dict[uuid.UUID, 
 
 async def decide(db: AsyncSession, incident_id: uuid.UUID, *, released: bool) -> bool:
     """«Verbindung lösen» / «Wieder verbinden» on a device. False without a connection."""
-    link = await db.get(KpRueckLink, incident_id, with_for_update=True, populate_existing=True)
+    link, _ = await _locked(db, incident_id)
     if link is None or (link.card_id is None and not link.released):
         return False
     if link.released != released:

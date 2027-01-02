@@ -63,6 +63,20 @@ it('says a value it returned to while the one between was still on its way', asy
   expect(note).toHaveBeenLastCalledWith('i1', { report_open: 3, leader: null })
 })
 
+it('sends the latest values only after the request under way, and cuts a name the server would refuse', async () => {
+  let arrive = () => {}
+  note.mockImplementationOnce(() => new Promise((done) => { arrive = () => done(undefined) }))
+  const { next } = start()
+  await settle()
+  next({ open: 2 })
+  await settle()
+  next({ open: 1, leader: 'x'.repeat(300) })
+  await settle()
+  expect(note).toHaveBeenCalledTimes(1)
+  await act(async () => arrive())
+  expect(note.mock.calls.slice(1)).toEqual([['i1', { report_open: 1, leader: 'x'.repeat(200) }]])
+})
+
 it.each([{ link: null }, { enabled: false }, { link: { ...link(), status: 'released' as const } }])(
   'is quiet without a connection or the right to write', async (props) => {
     start(props)
