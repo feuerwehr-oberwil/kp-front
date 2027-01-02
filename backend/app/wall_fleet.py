@@ -98,17 +98,21 @@ def _fixes(fleet: list[FleetVehicle]) -> dict[str, VehiclePosition]:
     }
 
 
-def _stands_at(station: LngLat | None, p: VehiclePosition) -> bool:
-    return station is not None and haversine_m(p.latitude, p.longitude, station[1], station[0]) <= AT_STATION_M
+def _stands_at(station: LngLat, p: VehiclePosition) -> bool:
+    return haversine_m(p.latitude, p.longitude, station[1], station[0]) <= AT_STATION_M
 
 
 def at_station(station: LngLat | None, fleet: list[FleetVehicle]) -> set[str]:
     """The ids of the vehicles whose tracker stands at the Magazin."""
+    if station is None:
+        return set()
     return {vehicle for vehicle, p in _fixes(fleet).items() if _stands_at(station, p)}
 
 
 def on_the_road(station: LngLat | None, fleet: list[FleetVehicle]) -> list[MonitorPosition]:
-    """The live position of every vehicle that is not at the Magazin."""
+    """The live position of every vehicle that is not at the Magazin; none while nobody knows where that is."""
+    if station is None:
+        return []
     label = {v.id: v.label for v in fleet}
     return [
         MonitorPosition(label=label[vehicle], lng=p.longitude, lat=p.latitude, at=_utc(p.last_update))
