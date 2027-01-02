@@ -243,6 +243,10 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
   Beilage left out (`reportPdfDirect · signedPartOf`, `reportSignature · signatureScope`). The
   Journal is a Beilage: a late Funk row is a Nachtrag and does not touch a signature. Times,
   Personal, Material, Kurzbericht, Einsatzleiter … do.
+- **Who was Einsatzleiter, and since when**, is read from the Verlauf rows that the Rapport form and
+  the QR-Bogen write (`report · einsatzleiterSuccession`). A typed entry that quotes «Einsatzleiter
+  «Name»» names nobody. ⚠️ Only for an Einsatz created from 7 January 2027 (`countsFormRowsOnly`): an
+  older one still counts every row, because the line is signed and a reprint must say what was signed.
 - **Open or closed, the hash decides** (owner, 14.11.2026: «signing is just the current state
   independent of the open/close state» – closing usually means leaving the screen). The same roles
   sign a running Einsatz and a closed one (`workspace/access · canSignRapport`: editor / `el`). A

@@ -33,6 +33,16 @@ export const journalCopy = {
       exportShort: 'Herunterladen',
       onlyHere: 'nur auf diesem Gerät',
     },
+    // a correction that was open when another device closed the Einsatz (KeptCorrectionNotice)
+    keptCorrection: {
+      title: 'Korrektur nicht übernommen',
+      body: 'Der Einsatz wurde abgeschlossen, bevor die Korrektur gespeichert war. Der Text steht nicht im Verlauf und bleibt auf diesem Gerät.',
+      copy: 'Text kopieren',
+      copied: 'Kopiert',
+      copyFailed: 'Nicht kopiert – Text markieren und von Hand kopieren',
+      done: 'Erledigt',
+      dropped: 'Text entfernt',
+    },
     open: 'Verlauf',
     add: 'Eintrag',
     addHint: 'Tippen für Eintrag, halten und auf Sprachnotiz oder Foto schieben',

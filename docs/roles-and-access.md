@@ -326,7 +326,10 @@ monitor shows the alarm. An alarm that waits to be opened stands on both.
   source and shows no driving time.
 - **It says where the vehicles are** (`backend/app/wall_fleet.py`). Until the first one has left, it shows the marching
   order alone. Then each of `fleet.vehicles` has a line with the latest of its times from the Einsatz. «Im Magazin»
-  needs a connected tracker at `monitor.station`; without one the line says «keine Angabe».
+  needs a tracker that reported from `monitor.station` within 75 minutes (one on a parked vehicle reports once an
+  hour); without one the line says «keine Angabe».
+- **The maps show each vehicle outside the Magazin where it is now**, with the colour of its last report (orange =
+  has left, green = on scene). No track, and none while no alarm runs.
 - **A close-up of the Einsatzort** shows the hydrants of the station's own layer. No hydrant is named as the nearest:
   distance alone does not say which one can be used.
 - **It does not show the Lage.** What a crew draws in KP Front stays off the wall.

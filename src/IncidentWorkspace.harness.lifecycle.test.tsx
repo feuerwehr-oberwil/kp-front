@@ -10,6 +10,8 @@ import { WorkspaceSync } from './lib/api/workspaceSync'
 import type { IncidentMeta } from './lib/api/incidents'
 import type { Saved } from './lib/workspace'
 import { appConfig } from './config/appConfig'
+import { setDraftOwner } from './lib/draftKeep'
+import { Overlays } from './lib/ui'
 import { getMeldeleisteHost } from './lib/meldeleisteHost'
 
 /*
@@ -207,6 +209,55 @@ describe('(i) closed on ANOTHER device while open here', () => {
     const titles = [...document.querySelectorAll('.ml-title')].map((t) => t.textContent)
     expect(titles).toContain(`Einsatz wurde auf einem anderen Gerät wieder geöffnet (${hhmm} Uhr)`)
     expect(titles.some((t) => t?.includes('abgeschlossen'))).toBe(false) // the close's row is gone
+  })
+
+  it('an open correction keeps its typed text, to copy, also after a reload – and nothing is written', async () => {
+    const posts = vi.fn()
+    vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.body) posts(String(init.body))
+      return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
+    }))
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    setDraftOwner('u1')
+    const m = meta()
+    const typed = 'Zwei Personen im 2. OG, Treppenhaus verraucht'
+    const ws = { entities: [], timeline: [{ id: 'r1', t: '10:00', at: '2026-09-25T10:00:00Z', icon: 'type', kind: 'journal', text: 'Eine Person im 2. OG' }] } as unknown as Saved
+    const sync = new WorkspaceSync(m.id)
+    const closedAt = new Date().toISOString()
+    const closed = { ...m, is_archived: true, closed_at: closedAt }
+    const view = render(workspaceTree(m, { sync, workspace: ws }).tree)
+    await settle(60)
+    key('j'); await settle()
+    fireEvent.click(screen.getByText('Eine Person im 2. OG')); await settle()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.journal.editEntry })); await settle()
+    fireEvent.change(screen.getByDisplayValue('Eine Person im 2. OG'), { target: { value: typed } })
+
+    view.rerender(workspaceTree(closed, { sync, workspace: ws, lifecycleElsewhere: { event: 'closed', at: Date.parse(closedAt) } }).tree)
+    await settle(60)
+    const K = appConfig.copy.journal.keptCorrection
+    expect(screen.getByText(K.title)).toBeTruthy()
+    expect(screen.getByText(typed).closest('.jr-delivery')).toBeTruthy()
+    expect(screen.queryByDisplayValue(typed)).toBeNull() // no editor whose «Speichern» writes nothing
+
+    view.unmount()
+    render(<>{workspaceTree(closed, { workspace: ws, forceReadOnly: true }).tree}<Overlays /></>)
+    await settle(60)
+    key('j'); await settle()
+    expect(screen.getByText(typed)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: K.copy })); await settle()
+    expect(writeText).toHaveBeenCalledWith(typed)
+    expect(posts.mock.calls.flat().filter((b: string) => b.includes(typed))).toEqual([])
+
+    fireEvent.click(screen.getByRole('button', { name: K.done })); await settle()
+    expect(screen.queryByText(typed)).toBeNull()
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kp.verlauf.kept'))).toEqual([])
+    // «Rückgängig» tapped after somebody else signed in gives the text back to its writer
+    setDraftOwner('u2')
+    fireEvent.click(document.querySelector('.toaster button')!)
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kp.verlauf.kept'))).toEqual([`kp.verlauf.kept.u1.${m.id}`])
+    localStorage.clear()
+    setDraftOwner(null)
   })
 
   it('an Einsatz OPENED closed says nothing of the kind — nobody saw it happen', async () => {

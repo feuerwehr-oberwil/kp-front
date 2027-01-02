@@ -287,6 +287,43 @@ describe('einsatzleiterForPdf', () => {
   })
 })
 
+// A typed entry may quote the same words the form's own row does. It names nobody Einsatzleiter in a
+// new Einsatz; an older one prints – and hashes, the succession is signed – as it always did.
+describe('the Einsatzleiter line and a hand-typed Verlauf entry', () => {
+  const at = (hhmm: string) => `2027-02-01T${hhmm}:00`
+  const row = (id: string, hhmm: string, icon: string, text: string, kind?: TimelineEvent['kind']): TimelineEvent => ({ id, t: hhmm, at: at(hhmm), icon, text, kind })
+  const form = [
+    row('e3', '14:20', 'clipboard', 'Rapportangaben geändert (QR): Einsatzleiter «Huber Beat»'),
+    row('e1', '13:00', 'clipboard', 'Rapportangaben: Einsatzleiter «Meier Anna»'),
+  ]
+  const typed = [
+    form[0],
+    row('e2b', '13:40', 'bell', 'Erinnerung gesetzt für 14:00: Einsatzleiter «Martin» ablösen', 'reminder'),
+    row('e2', '13:30', 'type', 'Einsatzleiter «Martin»', 'journal'),
+    form[1],
+  ]
+  const args = (createdAt: string, events: TimelineEvent[]) => ({
+    incident: { id: 'i1', title: 'Ölspur', started_at: at('12:50'), created_at: createdAt } as never,
+    draft: { meta: { einsatzleiter: 'Huber Beat' }, generatedAt: at('16:00'), proof: {}, options: {} } as never,
+    trupps: [], attendance: {}, events, plans: [],
+  })
+  const printed = (createdAt: string, events: TimelineEvent[]) =>
+    (buildDirectReportPayload(args(createdAt, events)) as { meta: { einsatzleiter?: string } }).meta.einsatzleiter
+  const NEW = '2027-01-07T00:00:00+01:00'
+  const OLD = '2027-01-06T23:59:59+01:00'
+
+  it('a new Einsatz names only who the form named, tablet and QR-Bogen alike', () => {
+    expect(printed(NEW, typed)).toBe('Meier Anna (bis 14:20), Huber Beat (ab 14:20)')
+    expect(signedPartOf(args(NEW, typed))).toBe(signedPartOf(args(NEW, form)))
+  })
+
+  it('an Einsatz from before prints what it printed, the typed name included', () => {
+    const was = 'Meier Anna (bis 13:30), Martin (bis 14:20), Huber Beat (ab 14:20)'
+    expect(printed(OLD, typed)).toBe(was)
+    expect(signedPartOf(args(OLD, typed))).toContain(was)
+  })
+})
+
 /* ── The Atemschutz page is a SAFETY document (03.09.) ────────────────────────────────────────
  * It is about cylinders, contact intervals and the Alarmdruck. A Trupp without Atemschutz
  * (types · TruppKind) has none of those, so it is not on that page — it would print an

@@ -18,7 +18,7 @@ import type { IncidentMeta } from './incidents'
 import { closeTimeOf } from './api/incidents'
 import type { ReportDraft } from './report'
 import {
-  annotatedPlans, einsatzleiterSuccession, formatDateTime, hasVisiblePlanAnnotation, journalRows, metaExtrasForPdf, mittelFormForPdf, pendenzRows, personalForPdf, readingBarShown, readingKindLabel, spanAwareClock, truppAuftragLabel, truppCrewHistory, truppEquipmentLabels, truppRunTimes, truppStatusLabel,
+  annotatedPlans, countsFormRowsOnly, einsatzleiterSuccession, formatDateTime, hasVisiblePlanAnnotation, journalRows, metaExtrasForPdf, mittelFormForPdf, pendenzRows, personalForPdf, readingBarShown, readingKindLabel, spanAwareClock, truppAuftragLabel, truppCrewHistory, truppEquipmentLabels, truppRunTimes, truppStatusLabel,
 } from './report'
 import { isStandDownExit } from './atemschutz'
 import { DEFAULT_HOURS_ROUNDING, fmtHours, hoursRows, hoursSummary } from './attendanceHours'
@@ -426,10 +426,11 @@ export function einsatzleiterForPdf(
   events: TimelineEvent[],
   bounds: { alarmedAt?: string | null; endedAt?: string | null },
   fallbackDate?: string,
+  formRowsOnly = false,
 ): string | undefined {
   const name = current?.trim()
   if (!name) return current
-  const spans = einsatzleiterSuccession(events, fallbackDate)
+  const spans = einsatzleiterSuccession(events, fallbackDate, formRowsOnly)
   if (spans.length && spans[spans.length - 1].name !== name) spans.push({ name, fromTs: null })
   if (spans.length < 2) return current
   const clock = spanAwareClock(bounds)
@@ -687,7 +688,7 @@ function composePayload(args: DirectReportArgs): Record<string, unknown> {
       einsatzleiter: einsatzleiterForPdf(
         meta.einsatzleiter, events,
         { alarmedAt: meta.alarmiertAt ?? incident.started_at, endedAt: meta.endedAt ?? closeTimeOf(incident) },
-        meta.startedAt ?? incident.started_at,
+        meta.startedAt ?? incident.started_at, countsFormRowsOnly(incident.created_at),
       ),
       // «Entfällt» travels as the answer it is: the sheet prints the word on the line, where a
       // field nobody filled in gets an empty write-in rule (backend/app/report). Without

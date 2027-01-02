@@ -1357,6 +1357,19 @@ function einsatzleiterRow(): RegExp {
   return new RegExp(`(?:${words.join('|')}) «(.+?)»`, 'g')
 }
 
+/** Einsätze created from here on name their Einsatzleiter by the Rapport's own rows alone. */
+const FORM_ROWS_ONLY_FROM = Date.parse('2027-01-07T00:00:00+01:00')
+
+/**
+ * Does a typed Verlauf entry that quotes «Einsatzleiter «Name»» leave this Einsatz's succession
+ * alone? An older Einsatz still counts every row: the succession is in the signed part, so a
+ * reprint must say what was signed. Keyed on `created_at`, which nobody can edit – the
+ * Alarmierungszeit can be backdated.
+ */
+export function countsFormRowsOnly(createdAt: string | null | undefined): boolean {
+  return Date.parse(createdAt ?? '') >= FORM_ROWS_ONLY_FROM
+}
+
 /**
  * The Einsatzleiter SUCCESSION, read out of the incident's own Verlauf — the rapport field only
  * holds the latest name, but a handover mid-Einsatz is exactly the kind of fact a signed record
@@ -1365,13 +1378,17 @@ function einsatzleiterRow(): RegExp {
  * unchanged name is no handover, so consecutive repeats fold away. A later return of an earlier
  * name stays — that IS a handover. Structured data only; the caller renders
  * «Einsatzleitung: A (bis 14:20), B (ab 14:20)».
+ *
+ * `formRowsOnly` (`countsFormRowsOnly`): only the rows the form itself writes count – both writers
+ * stamp them `clipboard`, which no typed entry carries.
  */
-export function einsatzleiterSuccession(events: TimelineEvent[], fallbackDate?: string): EinsatzleiterSpan[] {
+export function einsatzleiterSuccession(events: TimelineEvent[], fallbackDate?: string, formRowsOnly = false): EinsatzleiterSpan[] {
   const pattern = einsatzleiterRow()
   const out: EinsatzleiterSpan[] = []
   // oldest → newest, same iteration as pendenzRows — the Verlauf array is newest-first
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]
+    if (formRowsOnly && e.icon !== 'clipboard') continue
     let name: string | undefined
     // the LAST mention in a row wins — one debounced row can carry several joined fields
     for (const m of e.text.matchAll(pattern)) name = m[1]?.trim() || name

@@ -25,7 +25,7 @@ export function Wall({ data, refused, now, staleSince, shown, open, quiet, termi
     <div className={cx(s.wall, terminal && s.pointer)}>
       <IconSprite />
       {refused ? <Refused disabled={refused === 403} />
-        : !quiet ? <AlarmScreen alarms={shown} now={now} answers={data?.feed != null} answersOld={lost !== null} mapKey={data?.map_key ?? null} />
+        : !quiet ? <AlarmScreen alarms={shown} positions={data?.positions ?? []} now={now} answers={data?.feed != null} answersOld={lost !== null} mapKey={data?.map_key ?? null} />
           : data ? <WaitingScreen data={data} open={open} now={now} stale={staleSince !== null} terminal={terminal} />
             : staleSince === null ? <Splash /> : null}
       {lost && !quiet && !refused && staleSince === null && <AnswersBar feed={lost} now={now} />}

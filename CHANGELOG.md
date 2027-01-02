@@ -39,6 +39,8 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Added
 
+- **The wall monitor shows where the vehicles are now.** During an alarm each vehicle outside the Magazin stands on the
+  maps at its live GPS position. A parked vehicle stays «im Magazin» between the hourly reports of its tracker.
 - **An Einsatz opened by hand arrives in KP Rück by itself**, like an alarm, with nothing to type twice. A new address
   follows it. An Übung stays here. Off until `KP_RUECK_ALARM_URL` and `KP_RUECK_ALARM_SECRET` are set. Additive
   migration, runs on boot.

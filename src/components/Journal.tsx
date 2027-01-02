@@ -7,6 +7,7 @@ import { useIsPhone } from '../lib/useIsPhone'
 import { readsStrip, useReader } from '../lib/laneVars'
 import { useSteadyFns } from '../lib/useSteadyFns'
 import { useSaveWhenShut } from '../lib/shutSave'
+import { useOnceTrue } from '../lib/useOnceTrue'
 import { SearchField } from './SearchField'
 import { FilterStrip } from './FilterStrip'
 import c from './SurfaceControls.module.css'
@@ -138,6 +139,10 @@ export type JournalProps = {
    *  Nachdokumentation in the player) and on nothing the app wrote about an action; the
    *  corrected line is marked «Korrigiert HH:MM». See lib/verlauf · isHandWritten. */
   onEditText?: (id: string, text: string) => void
+  /** the Einsatz is over: no correction can be saved any more */
+  closed?: boolean
+  /** the changed corrections that were open when `closed` turned true – the caller keeps them */
+  onKeepTyped?: (texts: string[]) => void
   /** correct WHEN a hand-written row's event happened — an append-only `atEdit` patch, offered
    *  beside «Text bearbeiten» on the same rows (owner pick UX journeys B2·6, 25.11.2026). The row
    *  then sorts at that time and says «Zeit korrigiert HH:MM · erfasst HH:MM». */
@@ -174,7 +179,7 @@ export type JournalProps = {
 // happens on either surface. Rendered as a slide-over so it can open over the
 // map or the plan; a row jumps back to wherever its event happened. Each row is
 // a <JournalRow>; the row's detail sheet is rendered here, at the bottom.
-export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, onClose, onTranscript, onReplay, openReminders, onReminderTick, onReminderNote, onReminderAgain, mediaStatusOf, unsentIds, onOpenPlayer, onEditText, onEditTime, replayAtMs, onSeekTo, landOn, deliveryNotice, photoPlacement, onPhotoPlace, onPhotoShow, onOpenTafel, onShowTrupp, beside = false, closeRef }: JournalProps) {
+export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, onClose, onTranscript, onReplay, openReminders, onReminderTick, onReminderNote, onReminderAgain, mediaStatusOf, unsentIds, onOpenPlayer, onEditText, closed: einsatzOver = false, onKeepTyped, onEditTime, replayAtMs, onSeekTo, landOn, deliveryNotice, photoPlacement, onPhotoPlace, onPhotoShow, onOpenTafel, onShowTrupp, beside = false, closeRef }: JournalProps) {
   // read per-render (not module-load) so the resolved locale is applied — see config/copy
   const C = appConfig.copy.journal
   const audio = useAudioPlayer()
@@ -292,6 +297,14 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     if (was?.value.trim()) onEditText?.(was.id, was.value.trim())
     openedWith.current.row = e.text
     setEditRow({ id: e.id, value: e.text })
+  })
+  // The Einsatz closed on another device under an open correction: its text goes to the caller, and
+  // the editor goes with it – its «Speichern» would write nothing.
+  useOnceTrue(einsatzOver, () => {
+    const typed = [txDirty()?.value.trim(), rowDirty()?.value.trim()].filter((t) => !!t) as string[]
+    if (typed.length) onKeepTyped?.(typed)
+    setEditTx(null)
+    setEditRow(null)
   })
   // the sheet's title is the row's message, capped at five lines (10-journal · .jr-detail-title);
   // a capped one stands whole in the body too, so no word of the record is out of reach
