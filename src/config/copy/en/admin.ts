@@ -275,6 +275,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         speech: { title: 'Voice notes', on: 'Speech to text', off: 'Sound only', onDetail: 'Voice notes become text.', offDetail: 'Voice notes stay recordings.' },
         basemap: { title: 'Base map', on: 'CARTO with a key', off: 'CARTO without a key', onDetail: 'The map runs on your own account.', offDetail: 'The map runs on the free access.' },
         visits: { title: 'Object visits', on: 'Organiser connected', off: 'No organiser', onDetail: 'Another system reads visits and writes lists.', offDetail: 'Visits are planned here only.' },
+        mapLayers: { title: 'Map layers for KP Rück', on: 'KP Rück reads along', off: 'Not shared', onDetail: 'KP Rück copies this station’s map layers.', offDetail: 'The map layers stay here.' },
       },
       agents: {
         title: 'Agents',
@@ -609,6 +610,10 @@ export const adminCopy: Localizable<AdminCopy> = {
         object_visits: {
           title: 'Object visits (organizer)',
           caption: 'Key with which an organizer (e.g. fwo-admin) reads the catalogue and changes and writes lists. It is generated under «Object visits › Integration».',
+        },
+        map_layers: {
+          title: 'Map layers for KP Rück',
+          caption: 'Key with which KP Rück reads the map layers and the offline map – read only, nothing else. At least 24 characters; KP Rück holds the same value as KP_FRONT_LAYERS_KEY. Utility data can be under a data agreement: set it only when the agreement covers KP Rück.',
         },
         microsoft_login: {
           title: 'Sign in with Microsoft',

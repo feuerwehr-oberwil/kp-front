@@ -211,6 +211,7 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
     plain('speech', 'stt_base_url', 'stt_api_key', 'stt_model', 'stt_language'),
     plain('basemap', 'carto_api_key'),
     plain('visits', 'object_visits_integration_key'),
+    plain('mapLayers', 'map_layers_read_key'),
   ]
 
   const list = (title: string, jobs: Job[]) => (

@@ -315,6 +315,18 @@ instead of copying the shapes from this table.
 | `GET /object-visits/changes?after=<seq>&limit=<≤500>` | `{items:[FeedItem], nextAfter}`; `FeedItem = {seq, id, objectId, objectRefs, objectName, workRef, revision, lifecycle, ready, visitedAt, updatedAt, by, with, findings, proposals:[…], deliveries:[…], url, target_kind, location}` — one item per visit at its latest state, ordered by `seq`. `objectRefs` is read LIVE from `object_refs`, so a ref attached later (an object upsert matching by folder) appears on the next poll. `nextAfter` = the last item's `seq`, or `after` when empty. **Downstream contract (C2, 16.10.2026):** `target_kind` is `"object"` or `"location"`; for `"location"` the object fields are null (`objectId`, `objectName`, `objectRefs: []`); `location` = `{label, address, lat, lng}` — the place as captured, or for an object visit the object's name, address and position. A reader tolerates both an item without them (an older server) and one with them |
 | `GET /object-visits/{id}` · `/report.pdf` · `/attachments/{attId}` | read-only copies for review |
 
+### Map layers – `/api/integrations/map-layers` (a read key of its own)
+
+For KP Rück, which shows the same map. Auth: `Authorization: Bearer <key>`; key = credential
+`map_layers_read_key` (group `map_layers`, secret, ≥ 24 characters, set under `/admin` →
+Verbindungen). Unset ⇒ 403, wrong ⇒ 401. It opens these two routes and nothing else, the
+organizer's key does not open them, and they do not need the Objektbesuche module.
+
+| Route | Answer |
+| --- | --- |
+| `GET /map-layers` | the station's map layers and offline map slices, for KP Rück's map: `{layers:[{id, group, label, kind, tiles \| file, …}], maps:[file]}` with `file = {dataset_id, version, updated_at, size}`. |
+| `GET /map-layers/files/{dataset_id}` | the file of a listed layer (`geo:…`, GeoJSON) or map slice (`map:base`, `map:photo`) · `404` anything else · `409` when `?v=` is not the current version: read the list again. ⚠️ Utility cadastre can be under a data agreement: set the key only when the agreement covers KP Rück |
+
 ### Visit programmes — reusable routes and scheduled rounds
 
 Organizer-key endpoints (module must be enabled):
