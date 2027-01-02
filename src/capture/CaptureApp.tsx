@@ -906,7 +906,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
               )}
               <PartnerSection busy={busy} partners={partners} partnerRows={partnerRows} partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft}
                 commitPartner={commitPartner} savePartner={savePartner} removePartner={removePartner} run={run} />
-              <BeilagenSection busy={busy} attachments={attachments} uploading={uploading} waiting={photos.waiting} unkept={photos.unkept} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
+              <BeilagenSection token={token} incidentId={incident.id} busy={busy} attachments={attachments} uploading={uploading} waiting={photos.waiting} unkept={photos.unkept} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
             </section>
           )}
           {active === 'abschluss' && (

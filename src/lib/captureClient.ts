@@ -613,6 +613,14 @@ export const captureApi = {
       return (await res.json()) as { id: string; url: string }
     } finally { clearTimeout(timer) }
   },
+  /** One saved photo of the Rapport. Fetched, not an `<img src>`: the poster token stays in the header. */
+  photo: async (token: string, id: string, mediaId: string, signal: AbortSignal) => {
+    const res = await fetch(`/api/capture/incidents/${id}/media/${mediaId}`, {
+      headers: { ...linkSessionHeaders(), 'X-Capture-Token': token }, signal,
+    })
+    if (!res.ok) throw new CaptureError(res.status, `HTTP ${res.status}`)
+    return res.blob()
+  },
   appendJournal: (token: string, id: string, rows: TimelineEvent[]) =>
     req<{ latest_seq: number }>(token, `/incidents/${id}/journal`, {
       method: 'POST', body: JSON.stringify({ entries: rows }),

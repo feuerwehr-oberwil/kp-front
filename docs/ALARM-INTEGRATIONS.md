@@ -667,7 +667,9 @@ person could reach the paper board on the same wall.
   write route for the bytes — `POST /api/capture/incidents/{id}/media`, **photos only**, one
   reachable incident, the same content-type allowlist and size cap as the editor upload, behind
   the same per-IP capture rate limit. A Beilage is report paperwork, which is what the poster
-  is for; audio is deliberately not offered there.
+  is for; audio is deliberately not offered there. The same token reads them back, without a login:
+  `GET /api/capture/incidents/{id}/media/{mediaId}` answers only for a photo of that incident which
+  its `attachments` name.
 - A link token exposes **one incident, read-only, for as long as that incident is open** (the
   Atemschutz-Link above is the single, narrow exception): map,
   Pläne, Referenz-Layer, Personen, Verlauf and the live vehicle/weather display — what a

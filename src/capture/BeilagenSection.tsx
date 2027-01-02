@@ -15,10 +15,12 @@ import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
 import { RapportPart } from './RapportPart'
 import { useFieldDraft } from '../lib/useFieldDraft'
-import type { WaitingPhoto } from '../lib/useWaitingPhotos'
+import { useSavedPhoto, type WaitingPhoto } from '../lib/useWaitingPhotos'
 
 
 type Props = {
+  token: string
+  incidentId: string
   busy: boolean
   attachments: { id: string; url: string; caption?: string }[]
   /** a batch upload is running (CaptureApp · addBeilagen) */
@@ -43,21 +45,28 @@ function CaptionField({ saved, write, label, disabled }: { saved: string; write:
   )
 }
 
-/** A photo in the list: a tap opens it large (lib/ui · openPhoto). A picture that did not load offers no
- *  tap – the server gives a poster without a login none. */
-function PhotoThumb({ url, caption, filename }: { url: string; caption?: string; /** none: no download */ filename?: string }) {
-  const [failed, setFailed] = useState(false)
+/** A photo in the list: a tap opens it large (lib/ui · openPhoto). Without its picture – still
+ *  loading, or not to be had – it shows the photo sign and offers no tap. */
+function PhotoThumb({ url, caption, filename }: { url?: string; caption?: string; /** none: no download */ filename?: string }) {
+  const [broken, setBroken] = useState<string>()
   const label = appConfig.copy.preflight.attachmentsOpen
+  const shown = url !== broken ? url : undefined
   return (
-    <button type="button" className="report-att-thumb" title={label} aria-label={label} disabled={failed}
-      onClick={() => openPhoto(url, { caption, filename, download: !!filename })}>
-      <img src={url} alt="" onError={() => setFailed(true)} />
+    <button type="button" className="report-att-thumb" title={label} aria-label={label} disabled={!shown}
+      onClick={() => shown && openPhoto(shown, { caption, filename, download: !!filename })}>
+      {shown ? <img src={shown} alt="" onError={() => setBroken(shown)} /> : <Icon id="photo" />}
     </button>
   )
 }
 
+/** A saved photo, read with the poster's token: the phone at the poster has no login. */
+function SavedPhoto({ token, incidentId, photo }: { token: string; incidentId: string; photo: Props['attachments'][number] }) {
+  const src = useSavedPhoto(token, incidentId, photo.url)
+  return <PhotoThumb url={src} caption={photo.caption} filename={`foto-${photo.id}.jpg`} />
+}
+
 /** The Beilagen section: the photos with their captions, and the picker. */
-export function BeilagenSection({ busy, attachments, uploading, waiting, unkept, addBeilagen, removeBeilage, run }: Props) {
+export function BeilagenSection({ token, incidentId, busy, attachments, uploading, waiting, unkept, addBeilagen, removeBeilage, run }: Props) {
   const C = appConfig.copy.capture
   return (
     <RapportPart label={C.beilagenHead} optional>
@@ -66,7 +75,7 @@ export function BeilagenSection({ busy, attachments, uploading, waiting, unkept,
           <ul className="cv-beilagen-list">
             {attachments.map((a) => (
               <li key={a.id}>
-                <PhotoThumb url={a.url} caption={a.caption} filename={`foto-${a.id}.jpg`} />
+                <SavedPhoto token={token} incidentId={incidentId} photo={a} />
                 <CaptionField saved={a.caption ?? ''} label={C.beilagenCaption} disabled={busy}
                   write={(v) => {
                     const caption = stripUnprintable(v).trim()

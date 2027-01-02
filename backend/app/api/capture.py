@@ -8,7 +8,7 @@ without a completed Rapport – the backlog the station still owes paperwork for
 `alarms.captureOpenDays` (default 14), and one whose Rapport is done for
 `alarms.captureWindowHours` (default 12). After that the tablet still has it whole. Deliberately
 narrow: list those incidents, read roster, read/save the ATTENDANCE PART of the workspace,
-append journal rows, and upload a Rapport-Beilage (photo). No create/delete/meta/admin, nothing
+append journal rows, and upload or view a Rapport-Beilage (photo). No create/delete/meta/admin, nothing
 when no secret is set (fail-closed). Of the deployment config it reads the parts its form
 needs (``GET /config`` · api/config · ``CAPTURE_PARTS``), because the public config no longer
 carries them.
@@ -29,6 +29,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -564,6 +565,32 @@ async def capture_upload_media(
             raise
         media = stored
     return {"id": str(media.id), "url": f"/api/media/{media.id}", "kind": "photo"}
+
+
+@router.get("/incidents/{incident_id}/media/{media_id}")
+async def capture_get_media(
+    media_id: uuid.UUID,
+    inc: Incident = Depends(_reachable_incident),
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
+    """One photo of the Rapport («Fotos» on the poster), for a phone without a login.
+
+    Only a photo of this incident that its `attachments` name: not the Verlauf's, no audio, no
+    Datei. Everything else is the same 404."""
+    listed = (inc.map_workspace_json or {}).get("attachments") or []
+    media = None
+    if any(isinstance(a, dict) and a.get("url") == f"/api/media/{media_id}" for a in listed):
+        media = await db.scalar(
+            select(Media).where(Media.id == media_id, Media.incident_id == inc.id, Media.kind == "photo")
+        )
+    if media is None or not storage.exists(media.storage_key):
+        raise HTTPException(status_code=404, detail="Medium nicht gefunden")
+    # no-store: a cached copy would outlive the token and the Einsatz's time on the poster
+    return FileResponse(
+        storage.local_path(media.storage_key),
+        media_type=media.content_type or None,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 #: The `via` stamp on every Verlauf row the poster writes (types · TimelineEvent.via).

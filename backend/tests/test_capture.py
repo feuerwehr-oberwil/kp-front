@@ -665,6 +665,43 @@ async def test_capture_upload_refuses_a_crafted_huge_png(client, capture_secret,
     assert stored == []
 
 
+async def test_capture_serves_only_the_rapport_photos_of_a_reachable_incident(client, capture_secret, db_session):
+    from app import storage
+    from app.models import Media
+
+    now = datetime.now(UTC)
+    inc, other = _incident(started_at=now), _incident(started_at=now)
+    db_session.add_all([inc, other])
+    await db_session.flush()
+
+    def media(incident_id, kind="photo"):
+        key = storage.new_key("media", ".png")
+        storage.put_bytes(key, b"bytes")
+        return Media(incident_id=incident_id, kind=kind, storage_key=key, content_type="image/png")
+
+    beilage, verlauf, audio, foreign = media(inc.id), media(inc.id), media(inc.id, "audio"), media(other.id)
+    db_session.add_all([beilage, verlauf, audio, foreign])
+    await db_session.flush()
+    # the list is the poster's to write, so a foreign photo or a recording in it must not open
+    inc.map_workspace_json = {
+        "attachments": [{"id": f"a{i}", "url": f"/api/media/{m.id}"} for i, m in enumerate([beilage, audio, foreign])]
+    }
+    await db_session.commit()
+
+    async def read(m, token=TOKEN):
+        return await client.get(f"/api/capture/incidents/{inc.id}/media/{m.id}", headers={"X-Capture-Token": token})
+
+    ok = await read(beilage)
+    assert (ok.status_code, ok.content, ok.headers["content-type"]) == (200, b"bytes", "image/png")
+    assert ok.headers["cache-control"] == "private, no-store"
+    assert [(await read(m)).status_code for m in (verlauf, audio, foreign)] == [404, 404, 404]
+    assert (await read(beilage, "nope")).status_code == 401
+
+    inc.is_archived = True
+    await db_session.commit()
+    assert (await read(beilage)).status_code == 404
+
+
 async def test_capture_workspace_carries_beilagen(client, capture_secret, db_session):
     """`attachments` is one of the capture keys, so a Beilage recorded at the poster is visible
     to the poster on the next read — and everything outside the key set still stays invisible."""
