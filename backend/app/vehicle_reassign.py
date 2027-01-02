@@ -105,16 +105,16 @@ async def correct_by_arrival(db: AsyncSession, positions: list[VehiclePosition],
     from .models import Incident
 
     active = await vp.active_incidents(db, now)
-    standing = [
-        (str(i.id), p, st)
-        # of two Einsätze side by side, the one it stands closer to gets the times
-        for i, p in sorted(
-            ((i, p) for i in active for p in positions),
-            key=lambda ip: haversine_m(ip[0].lat, ip[0].lng, ip[1].latitude, ip[1].longitude),
-        )
-        if (st := vp._state.get((str(i.id), p.device_id))) is not None and st.zone == "scene" and st.pending is None
-    ]
-    if len(active) < 2 or not standing:
+    if len(active) < 2:
+        return 0
+    standing = []
+    for p in positions:
+        # of Einsätze side by side only the closest one counts, also while the vehicle still settles there
+        here = min(active, key=lambda i: haversine_m(i.lat, i.lng, p.latitude, p.longitude))
+        st = vp._state.get((str(here.id), p.device_id))
+        if st is not None and st.zone == "scene" and st.pending is None:
+            standing.append((str(here.id), p, st))
+    if not standing:
         return 0
     fleet = (await read_config(db)).fleet.vehicles
     found = (

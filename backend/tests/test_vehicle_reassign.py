@@ -179,6 +179,8 @@ async def test_of_two_einsaetze_side_by_side_the_closer_one_gets_the_times(db_se
     db_session.add_all(beside)
     await db_session.commit()
     await _tick(db_session, DEPOT, LEFT)
+    # one reading earlier it is inside the ring of the neighbour to the north only
+    await _tick(db_session, (REAL[0] + 0.0018, REAL[1]), LEFT + timedelta(seconds=270))
     assert await _stay(db_session, REAL, LEFT + timedelta(minutes=5)) == 1
     assert (await _vehicle(db_session, real))["ausgerueckt"] == LEFT.isoformat()
     for other in beside:
