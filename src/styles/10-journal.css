@@ -455,6 +455,18 @@
 .jr-delivery strong { font-size: var(--fs-2); }
 .jr-delivery p { margin-block: 8px 12px; font-size: var(--fs-2); line-height: 1.5; }
 .jr-delivery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* the typed text a closed Einsatz did not take (KeptCorrectionNotice): a long one scrolls in itself,
+   so the list under it stays in reach */
+.jr-kept { max-height: 30dvh; overflow-y: auto; margin-block-end: 12px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--ink-8); }
+.jr-kept p { margin-block: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a phone held sideways: the box is as tall as the sheet, whose list alone scrolls – the buttons and
+   the list would stand below the edge. The text takes three lines and the sheet scrolls as a whole. */
+@media (max-height: 500px) {
+  .jr-kept { max-height: 64px; }
+  .journal-drawer:has(.jr-kept) { overflow-y: auto; }
+  .journal-drawer:has(.jr-kept) > :is(.jr-pinned, .history-list) { flex: none; }
+  .journal-drawer:has(.jr-kept) > .history-list { max-height: 60dvh; }
+}
 /* merely OFFLINE: one calm line – glyph, «Offline · 1 Eintrag nur auf diesem Gerät», «Herunterladen»
    (JournalDeliveryNotice, owner pick UX journeys B2·37, 25.11.2026); no retry until the network is back */
 .jr-delivery-offline { display: flex; align-items: center; gap: var(--sp-3); padding-block: var(--sp-2); }

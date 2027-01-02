@@ -8,10 +8,13 @@ import { Journal } from '../components/Journal'
 import { SurfaceBoundary } from '../components/SurfaceBoundary'
 import { type JournalDraft, JournalComposer } from '../components/JournalComposer'
 import { JournalDeliveryNotice } from '../components/JournalDeliveryNotice'
+import { KeptCorrectionNotice } from '../components/KeptCorrectionNotice'
 import { appConfig } from '../config/appConfig'
 import { combinedSyncStatus } from '../lib/combinedSyncStatus'
 import { type IncidentMeta, uploadMedia } from '../lib/incidents'
+import { isIncidentRunning } from '../lib/incidentRunning'
 import type { JournalLink } from '../lib/journalLinks'
+import { useKeptCorrections } from '../lib/keptCorrections'
 import type { PhotoPlacement } from '../lib/photoGeo'
 import { useShutSave } from '../lib/shutSave'
 import { undoToast } from '../lib/ui'
@@ -101,6 +104,7 @@ export function JournalLayer({
   const audit = useAuditView(auditDelivery)
   // «J» and a presenter shut the Verlauf from outside: its open correction is saved then too
   useShutSave(journalOpen)
+  const [kept, setKept] = useKeptCorrections(incidentMeta.id)
   return (
     <>
       {/* unified Verlauf + quick-add — rendered app-level so both open over either surface,
@@ -109,7 +113,7 @@ export function JournalLayer({
         <Journal
           beside={journalBeside}
           closeRef={journalClose}
-          deliveryNotice={<JournalDeliveryNotice
+          deliveryNotice={<><KeptCorrectionNotice texts={kept} onChange={setKept} /><JournalDeliveryNotice
             status={combinedSyncStatus(journal.syncStatus, audit.status)}
             // Verlauf rows, not rows plus their audit events (JournalDeliveryNotice · count)
             count={journal.unsentIds.size || audit.pendingCount + audit.rejectedCount}
@@ -117,7 +121,9 @@ export function JournalLayer({
             closedRefused={closedRefusedTotal}
             onRetry={async () => { await Promise.all([journal.retry(), auditDelivery.retry()]) }}
             onExport={exportEntries}
-          />}
+          /></>}
+          closed={!isIncidentRunning(incidentMeta)}
+          onKeepTyped={(texts) => setKept([...kept, ...texts])}
           vocab={journalVocab}
           events={timeline}
           closedAt={incidentMeta.closed_at}
